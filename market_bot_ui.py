@@ -168,9 +168,9 @@ class MarketBotUI:
         row = self.topups.get(ident)
         if not row:
             return 0
-        caption = (f"💳 Yeni balans müraciəti #{ident}\\n"
-                   f"👤 Telegram ID: {row['uid']}\\n"
-                   f"💰 {row['cents']/100:.2f} AZN\\n"
+        caption = (f"💳 Yeni balans müraciəti #{ident}\n"
+                   f"👤 Telegram ID: {row['uid']}\n"
+                   f"💰 {row['cents']/100:.2f} AZN\n"
                    "Köçürməni bank hesabında yoxladıqdan sonra qərar verin.")
         keyboard = InlineKeyboardMarkup([[
             InlineKeyboardButton("✅ Təsdiq", callback_data=f"topup:review:yes:{ident}"),
