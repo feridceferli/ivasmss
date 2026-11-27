@@ -152,33 +152,46 @@ class MarketBotUI:
             raise ApplicationHandlerStop
         context.user_data.pop("manual_topup_stage", None)
         context.user_data.pop("manual_topup_cents", None)
-        await message.reply_text(
-            f"✅ Çek göndərildi (#{ident}). Admin təsdiqləyənədək balansa pul əlavə edilmir.")
-        await self.notify_admins(context.bot, ident)
+        notified = await self.notify_admins(context.bot, ident)
+        if notified:
+            await message.reply_text(
+                f"✅ Çek qəbul edildi (#{ident}) və {notified} adminə göndərildi. "
+                "Admin təsdiqləyənədək balansa pul əlavə edilmir.")
+        else:
+            await message.reply_text(
+                f"⚠️ Çek saxlanıldı (#{ident}), lakin adminə Telegram bildirişi "
+                "çatmadı. Sorğu silinməyib; admin /topups əmri ilə çeki görə bilər. "
+                "Adminlə əlaqə saxlayın.")
         raise ApplicationHandlerStop
 
-    async def notify_admins(self, bot, ident):
+    async def notify_admins(self, bot, ident, admin_ids=None):
         row = self.topups.get(ident)
         if not row:
-            return
-        caption = (f"💳 Yeni balans müraciəti #{ident}\n"
-                   f"👤 Telegram ID: {row['uid']}\n"
-                   f"💰 {row['cents']/100:.2f} AZN\n"
+            return 0
+        caption = (f"💳 Yeni balans müraciəti #{ident}\\n"
+                   f"👤 Telegram ID: {row['uid']}\\n"
+                   f"💰 {row['cents']/100:.2f} AZN\\n"
                    "Köçürməni bank hesabında yoxladıqdan sonra qərar verin.")
         keyboard = InlineKeyboardMarkup([[
             InlineKeyboardButton("✅ Təsdiq", callback_data=f"topup:review:yes:{ident}"),
             InlineKeyboardButton("❌ Rədd", callback_data=f"topup:review:no:{ident}"),
         ]])
-        for admin_id in self.admins:
+        delivered = 0
+        targets = self.admins if admin_ids is None else admin_ids
+        for admin_id in dict.fromkeys(int(value) for value in targets):
             try:
                 if row["kind"] == "photo":
-                    await bot.send_photo(admin_id, row["file_id"], caption=caption, reply_markup=keyboard)
+                    await bot.send_photo(chat_id=admin_id, photo=row["file_id"],
+                                         caption=caption, reply_markup=keyboard)
                 else:
-                    await bot.send_document(admin_id, row["file_id"], caption=caption,
-                                            reply_markup=keyboard)
+                    await bot.send_document(chat_id=admin_id, document=row["file_id"],
+                                            caption=caption, reply_markup=keyboard)
+                delivered += 1
             except Exception as exc:
-                # A failed notification does not erase the persisted request.
-                print("[topup] admin notification failed: " + type(exc).__name__)
+                # Persist the request even when an admin has not started or has blocked the bot.
+                print(f"[topup] admin {admin_id} notification failed: "
+                      f"{type(exc).__name__}: {exc}", flush=True)
+        return delivered
 
     async def topups_command(self, update, context):
         if not self.private(update) or not self.is_admin(update.effective_user.id):
@@ -188,8 +201,12 @@ class MarketBotUI:
             await update.effective_message.reply_text("✅ Gözləyən çek yoxdur.")
             return
         await update.effective_message.reply_text(f"💳 Gözləyən çeklər: {len(records)}. Son 10 göstərilir.")
+        delivered = 0
         for ident, _ in records[-10:]:
-            await self.notify_admins(context.bot, ident)
+            delivered += await self.notify_admins(context.bot, ident, [update.effective_user.id])
+        if not delivered:
+            await update.effective_message.reply_text(
+                "⚠️ Çekləri göndərmək alınmadı. Render loglarında [topup] xətasını yoxlayın.")
 
     async def admin_services(self, update, context, page=0):
         if not self.private(update) or not self.is_admin(update.effective_user.id):
