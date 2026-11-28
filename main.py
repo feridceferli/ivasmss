@@ -7092,7 +7092,31 @@ async def run_combined_server():
             "provider_configured": bool(API_KEY),
         })
 
-    server = web.Application(client_max_size=1024 * 1024)
+    @web.middleware
+    async def miniapp_membership_gate(request, handler):
+        if request.method == "OPTIONS" or not request.path.startswith("/api/") or request.path.startswith("/api/web-auth/"):
+            return await handler(request)
+        tg_user, _ = _miniapp_auth(request)
+        if not tg_user:
+            return await handler(request)
+        uid = int(tg_user["id"])
+        if not is_admin(uid):
+            missing = []
+            for channel in load_required_channels():
+                # All configured channels are mandatory for Mini App access.
+                required = dict(channel, verification_required=True)
+                joined, _ = await check_user_joined(request.app["telegram_bot"], uid, required)
+                if not joined:
+                    missing.append({"label": channel.get("label", "Kanal"), "link": channel.get("link", "")})
+            if missing:
+                return _miniapp_cors(web.json_response({"error": "membership_required", "channels": missing}, status=403))
+            if not is_user_banned(uid) and user_backup.ready:
+                users = load_data(USER_DATA_FILE)
+                if confirm_referral(users, uid):
+                    save_data(users, USER_DATA_FILE)
+        return await handler(request)
+
+    server = web.Application(client_max_size=1024 * 1024, middlewares=[miniapp_membership_gate])
     server["telegram_bot"] = app.bot
     server.router.add_post("/webhook", telegram_webhook)
     server.router.add_route("*", "/api/get-number", miniapp_get_number_api)
