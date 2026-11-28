@@ -26,6 +26,8 @@ class MarketBotUI:
     def register(self, app):
         app.add_handler(CommandHandler("topup", self.topup_command))
         app.add_handler(CommandHandler("setcard", self.setcard_command))
+        app.add_handler(CommandHandler("setm10", self.setm10_command))
+        app.add_handler(CallbackQueryHandler(self.topup_method, pattern=r"^topup:method:(card|m10)$"))
         app.add_handler(CommandHandler("setcontact", self.setcontact_command))
         app.add_handler(CommandHandler("topups", self.topups_command))
         app.add_handler(CommandHandler("market_admin", self.admin_services))
@@ -48,27 +50,52 @@ class MarketBotUI:
             await update.effective_message.reply_text("🔒 Bu funksiya şəxsi çatda açılır.")
             return
         details = self.topups.details()
-        card = details["card"]
-        if not card:
-            await update.effective_message.reply_text(
-                "💳 Kart hələ əlavə edilməyib. Balans üçün adminlə əlaqə saxlayın.")
+        context.user_data.pop("manual_topup_stage", None)
+        context.user_data.pop("manual_topup_cents", None)
+        context.user_data.pop("manual_topup_method", None)
+        buttons = [[InlineKeyboardButton("💳 Kart", callback_data="topup:method:card"),
+                    InlineKeyboardButton("📱 m10", callback_data="topup:method:m10")]]
+        if details["contact"]:
+            buttons.append([InlineKeyboardButton("💬 Adminlə əlaqə", url=details["contact"])])
+        await update.effective_message.reply_text(
+            "💳 Balans artırma — ödəniş üsulunu seçin:",
+            reply_markup=InlineKeyboardMarkup(buttons))
+
+    async def topup_method(self, update, context):
+        query = update.callback_query
+        await query.answer()
+        if not self.private(update) or self.is_banned(update.effective_user.id):
+            return
+        method = query.data.rsplit(":", 1)[1]
+        details = self.topups.details()
+        number = details.get(method)
+        if not number:
+            await query.message.reply_text("⚠️ Bu ödəniş üsulu hələ aktiv deyil. Digər üsulu seçin.")
             return
         context.user_data["manual_topup_stage"] = "amount"
+        context.user_data["manual_topup_method"] = method
         context.user_data.pop("manual_topup_cents", None)
-        contact = details["contact"]
-        buttons = ([[InlineKeyboardButton("💬 Adminlə əlaqə", url=contact)]]
-                   if contact else [])
-        await update.effective_message.reply_text(
-            "💳 <b>BALANS ARTIRMA</b>\n\n"
-            "1. Bu karta bank tətbiqinizdən köçürmə edin:\n"
-            f"<code>{html.escape(card)}</code>\n\n"
-            "2. Köçürdüyünüz AZN məbləğini yazın (məsələn: 5.00).\n"
-            "3. Bankın ödəniş çekini şəkil və ya PDF kimi bota göndərin.\n"
-            "4. Admin yoxladıqdan sonra balans artırılacaq.\n\n"
-            "Ləğv üçün: CANCEL",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(buttons) if buttons else None,
-        )
+        label = "Kart" if method == "card" else "m10"
+        await query.message.reply_text(
+            f"💳 <b>{label} ilə ödəniş</b>\n\n"
+            f"Köçürmə nömrəsi: <code>{html.escape(number)}</code>\n\n"
+            "Köçürdüyünüz AZN məbləğini yazın (məsələn: 5.00).\n"
+            "Sonra çeki şəkil və ya PDF kimi göndərin.\n"
+            "Balans admin təsdiqindən sonra artırılacaq.\n"
+            "Ləğv üçün: CANCEL", parse_mode="HTML")
+
+    async def setm10_command(self, update, context):
+        if not self.private(update) or not self.is_admin(update.effective_user.id):
+            return
+        if not self.backup.ready:
+            await update.effective_message.reply_text("⚠️ GitHub ehtiyat nüsxəsi hazır deyil.")
+            return
+        try:
+            self.topups.set_m10(" ".join(context.args))
+        except TopupError as exc:
+            await update.effective_message.reply_text("❌ " + str(exc))
+            return
+        await update.effective_message.reply_text("✅ m10 nömrəsi saxlanıldı. /topup ilə yoxlayın.")
 
     async def setcard_command(self, update, context):
         if not self.private(update) or not self.is_admin(update.effective_user.id):
@@ -146,12 +173,13 @@ class MarketBotUI:
             raise ApplicationHandlerStop
         try:
             ident = self.topups.submit(uid, context.user_data["manual_topup_cents"],
-                                       media.file_id, kind)
+                                       media.file_id, kind, context.user_data.get("manual_topup_method", "card"))
         except TopupError as exc:
             await message.reply_text("❌ " + str(exc))
             raise ApplicationHandlerStop
         context.user_data.pop("manual_topup_stage", None)
         context.user_data.pop("manual_topup_cents", None)
+        context.user_data.pop("manual_topup_method", None)
         notified = await self.notify_admins(context.bot, ident)
         if notified:
             await message.reply_text(
@@ -171,6 +199,7 @@ class MarketBotUI:
         caption = (f"💳 Yeni balans müraciəti #{ident}\n"
                    f"👤 Telegram ID: {row['uid']}\n"
                    f"💰 {row['cents']/100:.2f} AZN\n"
+                   f"Ödəniş üsulu: {row.get('method', 'card')}\n"
                    "Köçürməni bank hesabında yoxladıqdan sonra qərar verin.")
         keyboard = InlineKeyboardMarkup([[
             InlineKeyboardButton("✅ Təsdiq", callback_data=f"topup:review:yes:{ident}"),
