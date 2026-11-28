@@ -304,6 +304,7 @@ async function fetchDashboard() {
         state.azApproved = !!user.az_approved;
         applyAzVisibility(user.az_section_visible);
         renderWhatsappReferrals(data.whatsapp_referrals);
+        showLowBalanceReferralNotice(data.balance, data.whatsapp_referrals);
         if (state.activeTab === "topup") void loadTopupDetails();
         const adminButton = document.getElementById("admin-tab-button");
         adminButton.hidden = !state.isAdmin;
@@ -321,6 +322,30 @@ async function fetchDashboard() {
             : "⚠️ Profil yenilənmədi: " + err.message);
         return null;
     }
+}
+
+let lowBalanceReferralNoticeShown = false;
+function showLowBalanceReferralNotice(balance, referrals) {
+    const amount = Number(String(balance ?? "").replace(",", "."));
+    if (state.isAdmin || lowBalanceReferralNoticeShown || balance == null ||
+        !Number.isFinite(amount) || amount >= 1 || !referrals?.invite_link) return;
+    if (document.querySelector("dialog[open]")) return;
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "max-width:min(85vw,420px);padding:24px;border:1px solid #888;border-radius:16px;background:var(--tg-theme-bg-color,#fff);color:var(--tg-theme-text-color,#222)";
+    dialog.setAttribute("aria-label", "Referal hədiyyəsi");
+    dialog.appendChild(node("h3", "🎁 5 referala 1 manat hədiyyə!"));
+    dialog.appendChild(node("p", "5 yeni dostunu dəvət et, dəvətlər təsdiqləndikdə balansına 1 AZN hədiyyə qazan."));
+    const go = node("button", "Dostlarını dəvət et", "action-small");
+    const close = node("button", "Bağla", "action-small");
+    go.type = close.type = "button";
+    go.style.cssText = close.style.cssText = "width:100%;margin-top:12px;padding:12px";
+    dialog.append(go, close);
+    dialog.addEventListener("close", () => dialog.remove(), {once:true});
+    close.addEventListener("click", () => dialog.close());
+    go.addEventListener("click", () => { dialog.close(); switchTab("profile"); });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    lowBalanceReferralNoticeShown = true;
 }
 
 function renderWhatsappReferrals(data) {
