@@ -346,6 +346,7 @@ function renderWhatsappReferrals(data) {
         ? "👥 Təsdiqlənmiş dəvət: " + current + " · WhatsApp xidmətindən istifadə mümkündür."
         : "👥 " + current + "/" + required +
           " · Yeni Telegram istifadəçiləri linklə /start etdikdən sonra sayılır.";
+    if (detail) detail.textContent += " · Hər 5 dəvət = 1 AZN. Qazanc: " + Number(data.reward_azn || 0).toFixed(2) + " AZN. Növbəti mükafata " + (data.reward_remaining || 5) + " dəvət qalıb.";
     if (outer) {
         outer.setAttribute("aria-valuemax", String(required));
         outer.setAttribute("aria-valuenow", String(Math.min(current, required)));
