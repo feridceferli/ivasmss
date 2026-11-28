@@ -5034,8 +5034,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if confirm_referral(db, uid):
         save_data(db, USER_DATA_FILE)
     args = context.args
-    if args and args[0] == "topup":
-        await market_bot_ui.topup_command(update, context)
+    if args and args[0] in ("topup", "topup_card", "topup_m10"):
+        await market_bot_ui.topup_command(update, context, method=args[0].split("_", 1)[1] if "_" in args[0] else None)
         return
     if args and str(args[0]).startswith("connect_"):
         # A browser can link an account only after its Telegram owner approves here.
