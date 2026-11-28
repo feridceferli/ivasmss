@@ -12,6 +12,7 @@ const state = {
     services: {},
     azCatalog: [],
     azApproved: false,
+    azVisible: false,
     isAdmin: false,
     smsDiagnosticsAvailable: false,
     countries: [],
@@ -126,7 +127,13 @@ function setStatus(message) {
     if (strip) strip.textContent = message;
 }
 
+function applyAzVisibility(visible) {
+    state.azVisible = state.isAdmin || visible !== false;
+    document.querySelectorAll("[data-az-section]").forEach(el => { el.hidden = !state.azVisible; el.style.display = state.azVisible ? "" : "none"; });
+    if (!state.azVisible && state.activeTab === "azerbaijan") switchTab("services");
+}
 function switchTab(tab) {
+    if (tab === "azerbaijan" && !state.azVisible && !state.isAdmin) return;
     if (!TABS.includes(tab) || (tab === "admin" && !state.isAdmin)) return;
     if (tab === "api-sales" && !state.isAdmin && !state.apiSales.visible && !state.apiSales.owned.length) return;
     state.activeTab = tab;
@@ -268,6 +275,7 @@ async function fetchDashboard() {
         void updateTelegramAvatar(user);
         state.isAdmin = !!user.is_admin;
         state.azApproved = !!user.az_approved;
+        applyAzVisibility(user.az_section_visible);
         renderWhatsappReferrals(data.whatsapp_referrals);
         if (state.activeTab === "topup") void loadTopupDetails();
         const adminButton = document.getElementById("admin-tab-button");
@@ -445,6 +453,7 @@ async function fetchServices() {
         state.services = data.services || {};
         state.serviceOrder = Array.isArray(data.service_order) ? data.service_order : [];
         state.azCatalog = data.az_catalog || [];
+        applyAzVisibility(data.az_section_visible);
         state.azApproved = !!data.az_approved;
         renderWhatsappReferrals(data.whatsapp_referrals);
         updatePermissionStatus();
@@ -651,7 +660,7 @@ function renderCountries() {
     const host = document.getElementById("countries-list");
     host.replaceChildren();
     const term = state.countryFilter;
-    const matches = state.countries.filter(c =>
+    const matches = state.countries.filter(c => state.azVisible || (c.iso !== "AZ" && String(c.prefix) !== "994")).filter(c =>
         String(c.name).toLocaleLowerCase().includes(term) ||
         String(c.prefix).includes(term.replace(/^\+/, "")) ||
         String(c.iso).toLocaleLowerCase().includes(term));
@@ -1569,6 +1578,7 @@ async function loadAdminTools() {
     try {
         adminTools = await api("/api/admin-tools");
         const cfg = adminTools.config || {};
+        document.getElementById("admin-az-visible").checked = cfg.az_section_visible !== false;
         const waSetting = adminTools.whatsapp_referrals || {};
         document.getElementById("admin-wa-referral-enabled").checked = !!waSetting.enabled;
         document.getElementById("admin-wa-referral-status").textContent =
@@ -1839,6 +1849,15 @@ async function saveWhatsappReferralSettings() {
     }
 }
 
+async function saveAzVisibility() {
+    if (!state.isAdmin) return;
+    try {
+        await sendAdminToolAction("az_section_visibility", {visible: document.getElementById("admin-az-visible").checked});
+        await loadAdminTools();
+        alertUser("✅ Azərbaycan bölməsinin görünməsi saxlanıldı.");
+    } catch (err) { alertUser(err.message); }
+}
+window.saveAzVisibility = saveAzVisibility;
 async function saveAdminSettings() {
     if (!state.isAdmin) return;
     const min = Number(document.getElementById("cfg-min-withdraw").value);
