@@ -527,8 +527,8 @@
                 </div>
                 <label for="topup-amount">Köçürəcəyiniz məbləğ (AZN)</label>
                 <input id="topup-amount" class="admin-input" type="number" min="1" max="10000" step="0.01" inputmode="decimal" placeholder="Məsələn: 5.00">
-                <p class="notice-mini">1. Seçdiyiniz nömrəyə köçürmə edin. 2. Aşağıdakı düymədən botu açın. 3. Məbləği yazın və bank çekini şəkil və ya PDF kimi göndərin.</p>
-                <a id="topup-bot-link" class="support-cta" href="#" target="_blank" rel="noopener noreferrer" hidden>📨 Botda çek göndər və balans artır</a>
+                <p class="notice-mini">1. Məbləği burada yazın və köçürmə edin. 2. Aşağıdakı düymədən botu açın. 3. Sadəcə ödəniş çekini şəkil və ya PDF kimi göndərin.</p>
+                <a id="topup-bot-link" onclick="openTopupReceipt(event)" class="support-cta" href="#" target="_blank" rel="noopener noreferrer" hidden>📨 Botda çek göndər və balans artır</a>
                 <a id="topup-contact-link" class="notice-mini" href="#" target="_blank" rel="noopener noreferrer" hidden>💬 Adminlə əlaqə</a>
                 <h4>📜 Ödəniş sorğularım</h4>
                 <div id="topup-history" class="catalog-scroll" aria-live="polite"></div>
@@ -951,7 +951,7 @@
         <span>© 2026 · Web Dashboard</span>
     </div>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=20261128-m10"></script>
+    <script src="app.js?v=20261128-topup-amount"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>
