@@ -291,7 +291,7 @@
         <div id="website-navigation" class="tabs" role="tablist" aria-label="Mini App bölmələri">
             <button class="tab-btn active" onclick="switchTab('services')">📡 Xidmətlər</button>
             <button class="tab-btn" onclick="switchTab('countries')">🌍 Bütün ölkələr</button>
-            <button class="tab-btn" onclick="switchTab('azerbaijan')">🇦🇿 Azərbaycan</button>
+            <button data-az-section hidden class="tab-btn" onclick="switchTab('azerbaijan')">🇦🇿 Azərbaycan</button>
             <button class="tab-btn" onclick="switchTab('active')">📱 Aktivlər</button>
             <button class="tab-btn" onclick="switchTab('history')">📜 Tarixçə</button>
             <button class="tab-btn" id="api-sales-tab-button" hidden onclick="switchTab('api-sales')">🛒 API Satışı</button>
@@ -319,7 +319,7 @@
                 <p class="notice-mini">Botun əsas funksiyaları buradadır. İstədiyiniz bölməni açın və hesabınıza aid məlumatları idarə edin.</p>
                 <div class="quick-actions">
                     <button class="action-small" onclick="switchTab('countries')">🌍 Ölkələr</button>
-                    <button class="action-small" onclick="switchTab('azerbaijan')">🇦🇿 Azərbaycan</button>
+                    <button data-az-section hidden class="action-small" onclick="switchTab('azerbaijan')">🇦🇿 Azərbaycan</button>
                     <button class="action-small" onclick="switchTab('active')">📱 Aktivlər</button>
                     <button class="action-small" onclick="switchTab('profile')">💰 Profil</button>
                     <button class="action-small" onclick="switchTab('guide')">📖 Necə istifadə etməli?</button>
@@ -388,7 +388,7 @@
         </div>
 
         <!-- Azerbaijan operator catalog and approval -->
-        <div id="tab-azerbaijan" class="tab-content">
+        <div data-az-section hidden id="tab-azerbaijan" class="tab-content">
             <div class="card">
                 <h4 style="margin:0 0 8px">🇦🇿 Azərbaycan operatorları</h4>
                 <p id="permission-status" class="notice-mini">İcazə yoxlanılır...</p>
@@ -586,7 +586,7 @@
                     <div class="guide-step-content">
                         <h4>🇦🇿 +994 üçün icazə alın</h4>
                         <p>Azərbaycan range-ləri admin təsdiqi tələb edir. <strong>Azərbaycan</strong> bölməsindən icazə sorğusu göndərin və ya botda <code>/az_request</code> yazın. Göstərilən qiymət <strong>10 AZN</strong>-dir; Mini App avtomatik ödəniş tutmur.</p>
-                        <button type="button" class="action-small" onclick="switchTab('azerbaijan')">+994 bölməsinə keç →</button>
+                        <button data-az-section hidden type="button" class="action-small" onclick="switchTab('azerbaijan')">+994 bölməsinə keç →</button>
                     </div>
                 </article>
                 <article class="card guide-step" role="listitem">
@@ -809,6 +809,8 @@
                         <input class="admin-input" type="number" inputmode="numeric" min="1" max="100000" id="cfg-max-withdraw" placeholder="Maksimum">
                     </div>
                     <div class="quick-actions" id="cfg-payment-methods"></div>
+                    <label class="price-free-check"><input id="admin-az-visible" type="checkbox"> 🇦🇿 Azərbaycan bölməsini istifadəçilərə göstər</label>
+                    <button type="button" class="action-small" onclick="saveAzVisibility()">💾 Görünmə parametrini saxla</button>
                     <button class="action-small" onclick="saveAdminSettings()">💾 Parametrləri saxla</button>
                 </div>
                 <div class="card" style="margin-top:12px">
@@ -951,7 +953,7 @@
         <span>© 2026 · Web Dashboard</span>
     </div>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=20261128-topup-amount"></script>
+    <script src="app.js?v=20261128-az-visibility"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>
