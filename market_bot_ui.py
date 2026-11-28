@@ -25,9 +25,8 @@ class MarketBotUI:
 
     def register(self, app):
         app.add_handler(CommandHandler("topup", self.topup_command))
-        app.add_handler(CommandHandler("setcard", self.setcard_command))
         app.add_handler(CommandHandler("setm10", self.setm10_command))
-        app.add_handler(CallbackQueryHandler(self.topup_method, pattern=r"^topup:method:(card|m10)$"))
+        app.add_handler(CallbackQueryHandler(self.topup_method, pattern=r"^topup:method:(m10)$"))
         app.add_handler(CommandHandler("setcontact", self.setcontact_command))
         app.add_handler(CommandHandler("topups", self.topups_command))
         app.add_handler(CommandHandler("market_admin", self.admin_services))
@@ -53,7 +52,7 @@ class MarketBotUI:
         context.user_data.pop("manual_topup_stage", None)
         context.user_data.pop("manual_topup_cents", None)
         context.user_data.pop("manual_topup_method", None)
-        if method in ("card", "m10") and details.get(method) and type(cents) is int and 100 <= cents <= 1_000_000:
+        if method == "m10" and details.get(method) and type(cents) is int and 100 <= cents <= 1_000_000:
             context.user_data["manual_topup_stage"] = "receipt"
             context.user_data["manual_topup_method"] = method
             context.user_data["manual_topup_cents"] = cents
@@ -62,8 +61,7 @@ class MarketBotUI:
         if method in ("card", "m10") and details.get(method):
             await self.show_topup_method(update.effective_message, context, method, details[method])
             return
-        buttons = [[InlineKeyboardButton("💳 Kart", callback_data="topup:method:card"),
-                    InlineKeyboardButton("📱 m10", callback_data="topup:method:m10")]]
+        buttons = [[InlineKeyboardButton("📱 m10", callback_data="topup:method:m10")]]
         if details["contact"]:
             buttons.append([InlineKeyboardButton("💬 Adminlə əlaqə", url=details["contact"])])
         await update.effective_message.reply_text(
