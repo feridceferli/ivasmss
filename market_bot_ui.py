@@ -44,7 +44,7 @@ class MarketBotUI:
     def private(update):
         return bool(update.effective_chat and update.effective_chat.type == "private")
 
-    async def topup_command(self, update, context):
+    async def topup_command(self, update, context, method=None):
         uid = update.effective_user.id
         if not self.private(update) or self.is_banned(uid):
             await update.effective_message.reply_text("🔒 Bu funksiya şəxsi çatda açılır.")
@@ -53,6 +53,9 @@ class MarketBotUI:
         context.user_data.pop("manual_topup_stage", None)
         context.user_data.pop("manual_topup_cents", None)
         context.user_data.pop("manual_topup_method", None)
+        if method in ("card", "m10") and details.get(method):
+            await self.show_topup_method(update.effective_message, context, method, details[method])
+            return
         buttons = [[InlineKeyboardButton("💳 Kart", callback_data="topup:method:card"),
                     InlineKeyboardButton("📱 m10", callback_data="topup:method:m10")]]
         if details["contact"]:
@@ -72,11 +75,14 @@ class MarketBotUI:
         if not number:
             await query.message.reply_text("⚠️ Bu ödəniş üsulu hələ aktiv deyil. Digər üsulu seçin.")
             return
+        await self.show_topup_method(query.message, context, method, number)
+
+    async def show_topup_method(self, message, context, method, number):
         context.user_data["manual_topup_stage"] = "amount"
         context.user_data["manual_topup_method"] = method
         context.user_data.pop("manual_topup_cents", None)
         label = "Kart" if method == "card" else "m10"
-        await query.message.reply_text(
+        await message.reply_text(
             f"💳 <b>{label} ilə ödəniş</b>\n\n"
             f"Köçürmə nömrəsi: <code>{html.escape(number)}</code>\n\n"
             "Köçürdüyünüz AZN məbləğini yazın (məsələn: 5.00).\n"
