@@ -1111,6 +1111,17 @@ async function fetchIncomingSms() {
 
 
 
+let topupDetails = {};
+function selectTopupMethod() {
+    const method = document.getElementById("topup-method").value;
+    const number = topupDetails[method];
+    document.getElementById("topup-card").textContent = number || "Admin hələ nömrə əlavə etməyib";
+    document.getElementById("topup-status").textContent = number ? "Köçürmədən sonra botda məbləği və çeki göndərin." : "Bu ödəniş üsulu hələ aktiv deyil.";
+    const link = document.getElementById("topup-bot-link");
+    link.hidden = !number || !/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=topup$/.test(topupDetails.bot_url || "");
+    if (!link.hidden) link.href = topupDetails.bot_url + "_" + method;
+}
+window.selectTopupMethod = selectTopupMethod;
 async function loadTopupDetails() {
     const status = document.getElementById("topup-status");
     const cardEl = document.getElementById("topup-card");
@@ -1119,22 +1130,15 @@ async function loadTopupDetails() {
     const history = document.getElementById("topup-history");
     try {
         const data = await api("/api/topup-details");
-        cardEl.textContent = data.card || "Admin hələ kart nömrəsi əlavə etməyib";
-        botLink.hidden = !data.card || !data.bot_url;
-        if (data.bot_url && /^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=topup$/.test(data.bot_url)) {
-            botLink.href = data.bot_url;
-        } else {
-            botLink.hidden = true;
-        }
+        topupDetails = data;
+        selectTopupMethod();
         contactLink.hidden = !data.contact;
         if (data.contact && /^https:\/\/t\.me\/[A-Za-z0-9_]+$/.test(data.contact)) {
             contactLink.href = data.contact;
         } else {
             contactLink.hidden = true;
         }
-        status.textContent = data.card
-            ? "Köçürmədən sonra botda məbləği yazıb bank çekini göndərin."
-            : "⚠️ Ödəniş kartı hələ təyin edilməyib. Adminlə əlaqə saxlayın.";
+
         history.replaceChildren();
         const labels = {pending: "⏳ Admin təsdiqi gözlənilir",
                         approved: "✅ Balansa əlavə edildi",
@@ -1143,11 +1147,13 @@ async function loadTopupDetails() {
         if (!rows.length) history.appendChild(node("p", "Hələ ödəniş sorğunuz yoxdur.", "notice-mini"));
         for (const item of rows) {
             const div = node("div", null, "card");
-            div.appendChild(node("strong", Number(item.amount).toFixed(2) + " AZN"));
+            div.appendChild(node("strong", Number(item.amount).toFixed(2) + " AZN · " + (item.method === "m10" ? "m10" : "Kart")));
             div.appendChild(node("p", labels[item.status] || "Naməlum status", "notice-mini"));
             history.appendChild(div);
         }
         if (data.is_admin) {
+            const m10Input = document.getElementById("admin-topup-m10");
+            if (m10Input && document.activeElement !== m10Input) m10Input.value = data.m10 || "";
             const cardInput = document.getElementById("admin-topup-card");
             const contactInput = document.getElementById("admin-topup-contact");
             if (cardInput && document.activeElement !== cardInput) cardInput.value = data.card || "";
@@ -1161,13 +1167,13 @@ async function loadTopupDetails() {
 
 async function copyTopupCard() {
     const card = document.getElementById("topup-card").textContent.trim();
-    if (!/^([0-9][ -]?){13,19}$/.test(card)) {
-        toast("Kart nömrəsi hələ təyin edilməyib.", "error");
+    if (!/^([0-9][ -]?){13,19}$/.test(card) && !/^\+994\d{9}$/.test(card)) {
+        toast("Ödəniş nömrəsi hələ təyin edilməyib.", "error");
         return;
     }
     try {
         await navigator.clipboard.writeText(card.replace(/\s/g, ""));
-        toast("Kart nömrəsi kopyalandı.", "success");
+        toast("Ödəniş nömrəsi kopyalandı.", "success");
     } catch (_) {
         toast("Kartı seçib əl ilə kopyalayın.", "error");
     }
@@ -1177,11 +1183,11 @@ async function saveTopupSettings(action) {
     const status = document.getElementById("admin-topup-status");
     const value = action === "set_card"
         ? document.getElementById("admin-topup-card").value.trim()
-        : document.getElementById("admin-topup-contact").value.trim();
+        : action === "set_m10" ? document.getElementById("admin-topup-m10").value.trim() : document.getElementById("admin-topup-contact").value.trim();
     try {
         await api("/api/topup-details", {
             method: "POST", body: action === "set_card"
-                ? {action, card: value} : {action, contact: value}
+                ? {action, card: value} : action === "set_m10" ? {action, m10: value} : {action, contact: value}
         });
         status.textContent = "✅ Məlumat saxlanıldı.";
         await loadTopupDetails();
