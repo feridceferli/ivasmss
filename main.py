@@ -6040,13 +6040,13 @@ async def miniapp_topup_details_api(request):
                 {"error": "payment_storage_unavailable"}, status=503))
         mine = [
             {"id": ident, "amount": round(row["cents"] / 100, 2),
-             "status": row["status"], "created_at": row.get("created_at", 0)}
+             "status": row["status"], "method": row.get("method", "card"), "created_at": row.get("created_at", 0)}
             for ident, row in records.items()
             if row.get("uid") == str(uid)
         ]
         mine.sort(key=lambda row: row["created_at"], reverse=True)
         response = _miniapp_cors(web.json_response({
-            "card": details["card"], "contact": details["contact"],
+            "card": details["card"], "m10": details.get("m10", ""), "contact": details["contact"],
             "bot_url": "https://t.me/" + request.app["bot_username"] + "?start=topup",
             "requests": mine[:20], "is_admin": bool(is_admin(uid)),
             "storage_ready": bool(user_backup.ready),
@@ -6066,6 +6066,8 @@ async def miniapp_topup_details_api(request):
         action = body.get("action")
         if action == "set_card":
             manual_topups.set_card(body.get("card"))
+        elif action == "set_m10":
+            manual_topups.set_m10(body.get("m10"))
         elif action == "set_contact":
             manual_topups.set_contact(body.get("contact"))
         else:
