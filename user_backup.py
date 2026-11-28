@@ -46,7 +46,8 @@ class UserProfileBackup:
         "withdraw_requests", "datarange", "fake_otp_config",
         "world_news_settings", "ai_post_settings", "active_leases",
         "api_sales", "bot_user_promos", "admin_provider_numbers",
-        "sms_test_diagnostics",
+        "sms_test_diagnostics", "market_catalog", "rental_ledger",
+        "manual_topups",
     ))
     _LIST_EXTRAS = frozenset(("required_channels", "banned_users"))
     _MAX_EXTRA_BYTES = 12_000_000
