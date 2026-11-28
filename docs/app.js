@@ -525,6 +525,26 @@ function renderServices() {
                 switchTab("profile");
                 return;
             }
+            if (["wa", "whatsapp", "whatsapp_business", "whatsapp-business", "whatsapp business"].includes(String(service).toLowerCase())) {
+                const dialog = document.createElement("dialog");
+                dialog.style.cssText = "max-width:min(90vw,420px);padding:24px;border:1px solid #888;border-radius:16px;background:var(--tg-theme-bg-color,#fff);color:var(--tg-theme-text-color,#222)";
+                dialog.setAttribute("aria-label", "Diqqət!");
+                dialog.appendChild(node("h3", "⚠️ Diqqət!"));
+                dialog.appendChild(node("p", "WhatsApp nömrələrinə tələbat yüksək olduğu üçün bəzi nömrələrdə 1 saatlıq gözləmə məhdudiyyəti və ya SMS kodunun gəlməməsi problemi yarana bilər."));
+                const ok = node("button", "Başa düşdüm", "action-small");
+                ok.type = "button";
+                ok.style.cssText = "width:100%;margin-top:16px;padding:12px";
+                dialog.appendChild(ok);
+                dialog.addEventListener("cancel", e => e.preventDefault());
+                ok.addEventListener("click", () => {
+                    dialog.close();
+                    dialog.remove();
+                    showServiceRanges(service);
+                }, {once:true});
+                document.body.appendChild(dialog);
+                dialog.showModal();
+                return;
+            }
             showServiceRanges(service);
         });
         container.appendChild(b);
