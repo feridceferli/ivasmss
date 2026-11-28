@@ -520,7 +520,7 @@
                 <p id="topup-status" class="notice-mini" role="status">Ödəniş məlumatları yüklənir...</p>
                 <div class="balance-box" style="margin:12px 0">
                     <label for="topup-method">Ödəniş üsulu</label>
-                    <select id="topup-method" class="admin-input" onchange="selectTopupMethod()"><option value="card">💳 Kart</option><option value="m10">📱 m10</option></select>
+                    <select id="topup-method" class="admin-input" onchange="selectTopupMethod()"><option value="m10">📱 m10</option></select>
                     <div class="notice-mini">Ödəniş nömrəsi</div>
                     <strong id="topup-card" style="font-size:18px;overflow-wrap:anywhere">Yüklənir...</strong>
                     <button type="button" class="action-small" onclick="copyTopupCard()">📋 Nömrəni kopyala</button>
@@ -884,9 +884,6 @@
                 <div class="card" id="admin-payment-card-section" style="margin-top:12px">
                     <h4>💳 Balans artırma üçün kart məlumatları</h4>
                     <p class="notice-mini">İstifadəçilər bu kart nömrəsini Balans artır bölməsində görəcəklər. Çek yalnız admin təsdiqləyəndə balansa əlavə olunur.</p>
-                    <label for="admin-topup-card">Kart nömrəsi (13–19 rəqəm)</label>
-                    <input id="admin-topup-card" class="admin-input" autocomplete="off" inputmode="numeric" placeholder="0000 0000 0000 0000">
-                    <button type="button" class="action-small" onclick="saveTopupSettings('set_card')">💾 Kartı saxla</button>
                     <label for="admin-topup-m10">m10 telefon nömrəsi</label>
                     <input id="admin-topup-m10" class="admin-input" autocomplete="off" inputmode="tel" placeholder="+994501234567">
                     <button type="button" class="action-small" onclick="saveTopupSettings('set_m10')">💾 m10 nömrəsini saxla</button>
@@ -953,7 +950,7 @@
         <span>© 2026 · Web Dashboard</span>
     </div>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=20261128-membership-rewards-v2"></script>
+    <script src="app.js?v=20261128-m10-only"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>
