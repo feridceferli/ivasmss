@@ -77,6 +77,32 @@ function getAuthHeaders() {
     };
 }
 
+function showMembershipGate(channels) {
+    let gate = document.getElementById("membership-gate");
+    if (!gate) {
+        gate = document.createElement("div");
+        gate.id = "membership-gate";
+        gate.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#101827;color:white;padding:24px;overflow:auto";
+        document.body.appendChild(gate);
+    }
+    gate.replaceChildren();
+    gate.appendChild(node("h2", "🔒 Kanallara qoşulun"));
+    gate.appendChild(node("p", "Mini App-i açmaq üçün bütün göstərilən kanallara üzv olun."));
+    for (const channel of channels || []) {
+        if (!/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/.test(channel.link || "")) continue;
+        const link = node("a", channel.label || "Kanala qoşul", "support-cta");
+        link.href = channel.link;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        gate.appendChild(link);
+    }
+    const retry = node("button", "✅ Üzvlüyü yoxla", "action-small");
+    retry.onclick = async () => {
+        try { await api("/api/dashboard"); location.reload(); }
+        catch (_) { retry.textContent = "Yenidən yoxla"; }
+    };
+    gate.appendChild(retry);
+}
 async function api(path, options = {}) {
     const res = await fetch(API_BASE + path, {
         method: options.method || "GET",
@@ -87,6 +113,7 @@ async function api(path, options = {}) {
     let data = {};
     try { data = await res.json(); } catch (_) { /* unavailable */ }
     if (!res.ok) {
+        if (data.error === "membership_required") showMembershipGate(data.channels);
         if (res.status === 401) {
             state.authFailed = true;
             window.websiteAuth?.requireLogin();
