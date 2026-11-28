@@ -44,7 +44,7 @@ class MarketBotUI:
     def private(update):
         return bool(update.effective_chat and update.effective_chat.type == "private")
 
-    async def topup_command(self, update, context, method=None):
+    async def topup_command(self, update, context, method=None, cents=None):
         uid = update.effective_user.id
         if not self.private(update) or self.is_banned(uid):
             await update.effective_message.reply_text("🔒 Bu funksiya şəxsi çatda açılır.")
@@ -53,6 +53,12 @@ class MarketBotUI:
         context.user_data.pop("manual_topup_stage", None)
         context.user_data.pop("manual_topup_cents", None)
         context.user_data.pop("manual_topup_method", None)
+        if method in ("card", "m10") and details.get(method) and type(cents) is int and 100 <= cents <= 1_000_000:
+            context.user_data["manual_topup_stage"] = "receipt"
+            context.user_data["manual_topup_method"] = method
+            context.user_data["manual_topup_cents"] = cents
+            await update.effective_message.reply_text(f"💰 {cents / 100:.2f} AZN · {method}\n📷 Sadəcə ödəniş çekini şəkil və ya PDF kimi göndərin.\nLəğv üçün: CANCEL")
+            return
         if method in ("card", "m10") and details.get(method):
             await self.show_topup_method(update.effective_message, context, method, details[method])
             return
