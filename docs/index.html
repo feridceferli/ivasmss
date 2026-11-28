@@ -516,16 +516,18 @@
         <section id="tab-topup" class="tab-content">
             <div class="card">
                 <h3>💳 Balansı artır</h3>
-                <p class="notice-mini">Kartdan karta köçürmə edin, sonra bank çekini Telegram botuna göndərin. Admin təsdiqlədikdən sonra balansınız artırılır. Avtomatik ödəniş tutulmur.</p>
+                <p class="notice-mini">Kart və ya m10 ilə köçürmə edin, sonra bank çekini Telegram botuna göndərin. Admin təsdiqlədikdən sonra balansınız artırılır. Avtomatik ödəniş tutulmur.</p>
                 <p id="topup-status" class="notice-mini" role="status">Ödəniş məlumatları yüklənir...</p>
                 <div class="balance-box" style="margin:12px 0">
-                    <div class="notice-mini">Ödəniş üçün kart nömrəsi</div>
+                    <label for="topup-method">Ödəniş üsulu</label>
+                    <select id="topup-method" class="admin-input" onchange="selectTopupMethod()"><option value="card">💳 Kart</option><option value="m10">📱 m10</option></select>
+                    <div class="notice-mini">Ödəniş nömrəsi</div>
                     <strong id="topup-card" style="font-size:18px;overflow-wrap:anywhere">Yüklənir...</strong>
-                    <button type="button" class="action-small" onclick="copyTopupCard()">📋 Kart nömrəsini kopyala</button>
+                    <button type="button" class="action-small" onclick="copyTopupCard()">📋 Nömrəni kopyala</button>
                 </div>
                 <label for="topup-amount">Köçürəcəyiniz məbləğ (AZN)</label>
                 <input id="topup-amount" class="admin-input" type="number" min="1" max="10000" step="0.01" inputmode="decimal" placeholder="Məsələn: 5.00">
-                <p class="notice-mini">1. Kart nömrəsinə köçürmə edin. 2. Aşağıdakı düymədən botu açın. 3. Məbləği yazın və bank çekini şəkil və ya PDF kimi göndərin.</p>
+                <p class="notice-mini">1. Seçdiyiniz nömrəyə köçürmə edin. 2. Aşağıdakı düymədən botu açın. 3. Məbləği yazın və bank çekini şəkil və ya PDF kimi göndərin.</p>
                 <a id="topup-bot-link" class="support-cta" href="#" target="_blank" rel="noopener noreferrer" hidden>📨 Botda çek göndər və balans artır</a>
                 <a id="topup-contact-link" class="notice-mini" href="#" target="_blank" rel="noopener noreferrer" hidden>💬 Adminlə əlaqə</a>
                 <h4>📜 Ödəniş sorğularım</h4>
@@ -883,6 +885,9 @@
                     <label for="admin-topup-card">Kart nömrəsi (13–19 rəqəm)</label>
                     <input id="admin-topup-card" class="admin-input" autocomplete="off" inputmode="numeric" placeholder="0000 0000 0000 0000">
                     <button type="button" class="action-small" onclick="saveTopupSettings('set_card')">💾 Kartı saxla</button>
+                    <label for="admin-topup-m10">m10 telefon nömrəsi</label>
+                    <input id="admin-topup-m10" class="admin-input" autocomplete="off" inputmode="tel" placeholder="+994501234567">
+                    <button type="button" class="action-small" onclick="saveTopupSettings('set_m10')">💾 m10 nömrəsini saxla</button>
                     <label for="admin-topup-contact">Admin Telegram ünvanı</label>
                     <input id="admin-topup-contact" class="admin-input" autocomplete="off" placeholder="@username">
                     <button type="button" class="action-small" onclick="saveTopupSettings('set_contact')">💾 Əlaqəni saxla</button>
@@ -946,7 +951,7 @@
         <span>© 2026 · Web Dashboard</span>
     </div>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=20261113-admin-controls"></script>
+    <script src="app.js?v=20261128-m10"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>
