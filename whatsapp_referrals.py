@@ -77,6 +77,15 @@ def confirm_referral(users, invited_id):
         return False
     record["referred_by"] = inviter_id
     record.pop("referred_by_pending", None)
+    inviter = users[inviter_id]
+    count = sum(str(row.get("referred_by", "")) == inviter_id for row in users.values() if isinstance(row, dict))
+    # Reward only newly reached milestones; historical milestones are not retroactive.
+    paid = int(inviter.get("referral_reward_milestones", (count - 1) // REQUIRED))
+    earned = max(0, count // REQUIRED - paid)
+    if earned:
+        inviter["balance"] = round(float(inviter.get("balance", 0)) + earned, 2)
+    inviter["referral_reward_milestones"] = max(paid, count // REQUIRED)
+    inviter["referral_reward_azn"] = round(float(inviter.get("referral_reward_azn", 0)) + earned, 2)
     return True
 
 
@@ -96,6 +105,8 @@ def progress(users, uid, *, enabled=False, is_admin=False, bot_username=""):
     required = REQUIRED
     return {
         "enabled": bool(enabled), "required": required,
+        "reward_azn": users.get(uid, {}).get("referral_reward_azn", 0),
+        "reward_remaining": REQUIRED - count % REQUIRED,
         "count": count, "remaining": max(0, required - count),
         "unlocked": not enabled or is_admin or count >= required,
         "is_admin": bool(is_admin), "invite_link": link,
