@@ -6077,9 +6077,7 @@ async def miniapp_topup_details_api(request):
         if not isinstance(body, dict):
             raise ValueError()
         action = body.get("action")
-        if action == "set_card":
-            manual_topups.set_card(body.get("card"))
-        elif action == "set_m10":
+        if action == "set_m10":
             manual_topups.set_m10(body.get("m10"))
         elif action == "set_contact":
             manual_topups.set_contact(body.get("contact"))
