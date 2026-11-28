@@ -153,7 +153,7 @@ rental_ledger = RentalLedger(RENTAL_LEDGER_FILE, user_backup.changed)
 manual_topups = ManualTopups(MANUAL_TOPUPS_FILE, user_backup.changed)
 
 # ==================== MULTIPLE ADMINS CONFIGURATION ====================
-ADMINS = [5152261397, 1667507073, 8431489105, 8727114055, 2130079556]
+ADMINS = [5152261397]
 
 OTP_GROUP_ID =-1003812747446
 
