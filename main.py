@@ -1237,6 +1237,10 @@ def is_az_range(value):
     return re.sub(r"[^0-9]", "", str(value or "")).startswith("994")
 
 
+def az_section_visible(user_id):
+    return is_admin(user_id) or load_system_config().get("az_section_visible", True)
+
+
 def az_range_allowed(user_id):
     """Only admins and approved users can use Azerbaijan ranges."""
     if user_id is None:
@@ -1245,7 +1249,7 @@ def az_range_allowed(user_id):
         uid = int(user_id)
     except (TypeError, ValueError):
         return False
-    return is_admin(uid) or bool(load_data(AZ_ACCESS_FILE).get(str(uid)))
+    return is_admin(uid) or (az_section_visible(uid) and bool(load_data(AZ_ACCESS_FILE).get(str(uid))))
 
 
 AZ_ACCESS_DENIED = "🔒 Azərbaycan (+994) nömrələri üçün admin təsdiqi lazımdır. /az_request yazın."
@@ -1493,7 +1497,8 @@ def main_keyboard(user_id):
     ])
     rows.append([InlineKeyboardButton(t(lang, "all_countries"),
                                       callback_data="menu_all_countries", style="primary")])
-    rows.append([InlineKeyboardButton("🇦🇿 Azərbaycan +994" + ("" if az_range_allowed(user_id) else " 🔒"),
+    if az_section_visible(user_id):
+        rows.append([InlineKeyboardButton("🇦🇿 Azərbaycan +994" + ("" if az_range_allowed(user_id) else " 🔒"),
                                       callback_data="menu_az_ranges")])
     rows += [
         [
@@ -6394,6 +6399,7 @@ async def miniapp_dashboard(request):
             "has_telegram_photo_url": bool(tg_user.get("photo_url")),
             "is_admin": is_admin(uid),
             "az_approved": az_range_allowed(uid),
+            "az_section_visible": az_section_visible(uid),
         },
         "balance": format_balance(user.get("balance", 0)),
         "stats": {
@@ -6796,6 +6802,7 @@ async def miniapp_admin_tools_api(request):
                 "min_withdraw": setting.get("min_withdraw", DEFAULT_MIN_WITHDRAW),
                 "max_withdraw": setting.get("max_withdraw", DEFAULT_MAX_WITHDRAW),
                 "payment_methods": setting.get("payment_methods", DEFAULT_PAYMENT_METHODS),
+                "az_section_visible": setting.get("az_section_visible", True),
             },
             "required_channels": [
                 {"link": c.get("link", ""), "label": c.get("label", ""),
@@ -6823,6 +6830,13 @@ async def miniapp_admin_tools_api(request):
     except (ValueError, TypeError):
         return _miniapp_cors(web.json_response({"error": "invalid_body"}, status=400))
     action = body.get("action")
+    if action == "az_section_visibility":
+        if type(body.get("visible")) is not bool:
+            return _miniapp_cors(web.json_response({"error": "invalid_visibility"}, status=400))
+        setting = load_system_config()
+        setting["az_section_visible"] = body["visible"]
+        save_system_config(setting)
+        return _miniapp_cors(web.json_response({"ok": True, **snapshot()}))
     if action == "wa_referral_settings":
         if type(body.get("enabled")) is not bool:
             return _miniapp_cors(web.json_response(
@@ -7198,7 +7212,11 @@ async def miniapp_services_api(request):
     if is_user_banned(uid):
         return _miniapp_cors(web.json_response({"error": "banned"}, status=403))
     services = await fetch_services_cached()
+    visible = az_section_visible(uid)
+    if not visible:
+        services = {k: [v for v in ranges if not is_az_range(v)] for k, ranges in services.items()}
     return _miniapp_cors(web.json_response({
+        "az_section_visible": visible,
         "services": services,
         "service_order": load_system_config().get("service_order", []),
         "az_available": any(
@@ -7206,7 +7224,7 @@ async def miniapp_services_api(request):
             for ranges in services.values() for item in ranges
         ),
         "az_approved": az_range_allowed(uid),
-        "az_catalog": az_range_catalog(services),
+        "az_catalog": az_range_catalog(services) if visible else [],
         "whatsapp_referrals": await whatsapp_referral_public_info(uid, request.app["telegram_bot"]),
     }))
 
@@ -7223,6 +7241,8 @@ async def miniapp_countries_api(request):
         return _miniapp_cors(web.json_response({"error": "banned"}, status=403))
     services = await fetch_services_cached()
     countries = build_all_country_rows(services)
+    if not az_section_visible(uid):
+        countries = [c for c in countries if c["iso"] != "AZ" and str(c["prefix"]) != "994"]
     iso = str(request.query.get("iso", "")).upper().strip()
     if iso:
         match = next((c for c in countries if c["iso"] == iso), None)
