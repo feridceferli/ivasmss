@@ -5034,6 +5034,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if confirm_referral(db, uid):
         save_data(db, USER_DATA_FILE)
     args = context.args
+    if args and re.fullmatch(r"topup_(card|m10)_[0-9]{3,7}", args[0]):
+        _, method, raw_cents = args[0].split("_")
+        cents = int(raw_cents)
+        if not 100 <= cents <= 1_000_000:
+            await update.effective_message.reply_text("Məbləğ yanlışdır. Mini App-dən yenidən seçin.")
+            return
+        await market_bot_ui.topup_command(update, context, method=method, cents=cents)
+        return
     if args and args[0] in ("topup", "topup_card", "topup_m10"):
         await market_bot_ui.topup_command(update, context, method=args[0].split("_", 1)[1] if "_" in args[0] else None)
         return
