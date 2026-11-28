@@ -50,7 +50,7 @@ class ManualTopups:
 
     def details(self):
         data = self._load()
-        return {"card": data.get("card", ""), "contact": data.get("contact", "")}
+        return {"card": data.get("card", ""), "contact": data.get("contact", ""), "m10": data.get("m10", "")}
 
     def set_card(self, value):
         text = str(value or "").strip()
@@ -59,6 +59,18 @@ class ManualTopups:
             raise TopupError("Kart nömrəsi 13–19 rəqəm olmalıdır.")
         data = self._load()
         data["card"] = " ".join(digits[i:i+4] for i in range(0, len(digits), 4))
+        self._save(data)
+
+    def set_m10(self, value):
+        number = re.sub(r"[\s()-]", "", str(value or ""))
+        if re.fullmatch(r"0\d{9}", number):
+            number = "+994" + number[1:]
+        elif re.fullmatch(r"994\d{9}", number):
+            number = "+" + number
+        if not re.fullmatch(r"\+994\d{9}", number):
+            raise TopupError("m10 nömrəsini 0501234567 və ya +994501234567 formatında yazın.")
+        data = self._load()
+        data["m10"] = number
         self._save(data)
 
     def set_contact(self, value):
@@ -71,8 +83,9 @@ class ManualTopups:
         data["contact"] = text
         self._save(data)
 
-    def submit(self, uid, amount_cents, file_id, kind):
+    def submit(self, uid, amount_cents, file_id, kind, method="card"):
         if (type(amount_cents) is not int or not 100 <= amount_cents <= 1_000_000
+                or method not in ("card", "m10")
                 or kind not in ("photo", "document") or not isinstance(file_id, str)
                 or not 5 <= len(file_id) <= 500):
             raise TopupError("Çek məlumatları düzgün deyil.")
@@ -86,7 +99,7 @@ class ManualTopups:
         ident = secrets.token_hex(8)
         data["requests"][ident] = {
             "uid": uid, "cents": amount_cents, "file_id": file_id,
-            "kind": kind, "status": "pending", "created_at": int(time.time()),
+            "kind": kind, "method": method, "status": "pending", "created_at": int(time.time()),
         }
         self._save(data)
         return ident
