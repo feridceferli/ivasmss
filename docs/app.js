@@ -1116,12 +1116,32 @@ function selectTopupMethod() {
     const method = document.getElementById("topup-method").value;
     const number = topupDetails[method];
     document.getElementById("topup-card").textContent = number || "Admin hələ nömrə əlavə etməyib";
-    document.getElementById("topup-status").textContent = number ? "Köçürmədən sonra botda məbləği və çeki göndərin." : "Bu ödəniş üsulu hələ aktiv deyil.";
+    document.getElementById("topup-status").textContent = number ? "Məbləği burada yazın, köçürmədən sonra botda yalnız çeki göndərin." : "Bu ödəniş üsulu hələ aktiv deyil.";
     const link = document.getElementById("topup-bot-link");
     link.hidden = !number || !/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=topup$/.test(topupDetails.bot_url || "");
     if (!link.hidden) link.href = topupDetails.bot_url + "_" + method;
 }
+function openTopupReceipt(event) {
+    event.preventDefault();
+    const method = document.getElementById("topup-method").value;
+    const raw = document.getElementById("topup-amount").value.trim();
+    const amount = Number(raw);
+    const cents = Math.round(amount * 100);
+    if (!/^\d+(?:\.\d{1,2})?$/.test(raw) || !Number.isSafeInteger(cents) || cents < 100 || cents > 1000000) {
+        toast("1–10000 AZN arasında düzgün məbləğ yazın.", "error");
+        return;
+    }
+    if (!["card", "m10"].includes(method) || !topupDetails[method] ||
+        !/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=topup$/.test(topupDetails.bot_url || "")) return;
+    const url = topupDetails.bot_url + "_" + method + "_" + cents;
+    if (window.Telegram?.WebApp?.initData && window.Telegram.WebApp.openTelegramLink) {
+        window.Telegram.WebApp.openTelegramLink(url);
+    } else {
+        window.location.href = url;
+    }
+}
 window.selectTopupMethod = selectTopupMethod;
+window.openTopupReceipt = openTopupReceipt;
 async function loadTopupDetails() {
     const status = document.getElementById("topup-status");
     const cardEl = document.getElementById("topup-card");
