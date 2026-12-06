@@ -6354,6 +6354,14 @@ async def miniapp_avatar_api(request):
         return _miniapp_cors(web.Response(status=502))
 
 
+def low_balance_notice():
+    return load_system_config().get("low_balance_notice", {
+        "enabled": True,
+        "title": "🎁 5 referala 1 manat hədiyyə!",
+        "message": "5 yeni dostunu dəvət et, dəvətlər təsdiqləndikdə balansına 1 AZN hədiyyə qazan.",
+    })
+
+
 async def miniapp_dashboard(request):
     if request.method == "OPTIONS":
         return _miniapp_cors(web.Response(status=204))
@@ -6408,6 +6416,7 @@ async def miniapp_dashboard(request):
         },
         "support_url": SUPPORT_LINK,
         "whatsapp_referrals": referrals,
+        "low_balance_notice": low_balance_notice(),
         "orders": orders,
     }))
 
@@ -6721,6 +6730,7 @@ async def miniapp_bot_promos_api(request):
             "recipients": len(bot_promo_recipients(registered, load_banned_users())),
             "storage_ready": bool(user_backup.ready),
             "status": dict(_hourly_promo_state),
+            "low_balance_notice": low_balance_notice(),
         }
 
     if request.method == "GET":
@@ -6740,6 +6750,24 @@ async def miniapp_bot_promos_api(request):
         return _miniapp_cors(web.json_response({"error": "invalid_body"}, status=400))
     action = body.get("action")
     try:
+        if action == "low_balance_notice":
+            enabled, title, message = (body.get(key) for key in ("enabled", "title", "message"))
+            if (type(enabled) is not bool or not isinstance(title, str)
+                    or not isinstance(message, str) or not 1 <= len(title.strip()) <= 100
+                    or not 1 <= len(message.strip()) <= 500):
+                return _miniapp_cors(web.json_response({
+                    "error": "invalid_notice",
+                    "message": "Başlıq 1–100, mətn 1–500 simvol olmalıdır.",
+                }, status=400))
+            if not user_backup.ready:
+                raise PromoConfigError("Şəxsi arxiv hazır deyil; ayarlar saxlanılmadı.")
+            config = load_system_config()
+            config["low_balance_notice"] = {
+                "enabled": enabled, "title": title.strip(), "message": message.strip(),
+            }
+            save_system_config(config)
+            await _backup_bot_promos_now()
+            return _miniapp_cors(web.json_response({"ok": True}))
         if action == "settings":
             config = await save_bot_promo_admin_change(
                 enabled=body.get("enabled"), interval_minutes=body.get("interval_minutes"),

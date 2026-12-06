@@ -636,6 +636,7 @@
                     <button class="action-small" onclick="adminJump('admin-users-section')">👥 İstifadəçilər</button>
                     <button class="action-small" onclick="adminJump('admin-wa-referral-section')">🎁 WhatsApp dəvətləri</button>
                     <button class="action-small" onclick="adminJump('admin-api-sales-section')">🛒 API Satışı</button>
+                    <button class="action-small" onclick="adminJump('admin-low-balance-section')">Balans bildirişi</button>
                     <button class="action-small" onclick="adminJump('admin-hourly-promos-section')">📣 Saatlıq bot elanları</button>
                     <button class="action-small" onclick="adminJump('admin-rental-section')">⏱ Nömrə və xidmət ayarları</button>
                     <button class="action-small" onclick="adminJump('admin-system-section')">⚙️ Sistem</button>
@@ -661,6 +662,18 @@
                 <p class="notice-mini">Siyahıda olmayan xidmətlər avtomatik olaraq axırda görünür. Provayderin qaytarmadığı nömrələr əlavə edilmir.</p>
                 <button class="action-small" type="button" onclick="saveRentalSettings()">💾 Nömrə və xidmət ayarlarını saxla</button>
                 <p class="notice-mini" id="admin-rental-status" role="status"></p>
+            </section>
+            <section class="card api-sales-admin" id="admin-low-balance-section">
+                <h4>Balans bildirişi</h4>
+                <p class="notice-mini">Balansı 1 AZN-dən az olan istifadəçilərə Mini App açıldıqda göstərilir.</p>
+                <form onsubmit="saveLowBalanceNotice(event)">
+                    <label class="price-free-check"><input name="enabled" id="admin-low-balance-enabled" type="checkbox"> Bildirişi göstər</label>
+                    <label class="notice-mini" for="admin-low-balance-title">Başlıq</label>
+                    <input class="admin-input" name="notice_title" id="admin-low-balance-title" required maxlength="100">
+                    <label class="notice-mini" for="admin-low-balance-message">Bildiriş mətni</label>
+                    <textarea class="admin-input" name="notice_message" id="admin-low-balance-message" required maxlength="500" rows="3"></textarea>
+                    <button type="submit" class="action-small" id="admin-low-balance-save" disabled>Yadda saxla</button>
+                </form>
             </section>
             <section class="card api-sales-admin" id="admin-hourly-promos-section">
                 <h4>📣 Bot istifadəçilərinə saatlıq nömrə elanları</h4>
@@ -950,7 +963,7 @@
         <span>© 2026 · Web Dashboard</span>
     </div>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=20261128-referral-notice"></script>
+    <script src="app.js?v=low-balance-admin-1"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>

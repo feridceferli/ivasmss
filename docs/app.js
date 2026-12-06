@@ -304,7 +304,7 @@ async function fetchDashboard() {
         state.azApproved = !!user.az_approved;
         applyAzVisibility(user.az_section_visible);
         renderWhatsappReferrals(data.whatsapp_referrals);
-        showLowBalanceReferralNotice(data.balance, data.whatsapp_referrals);
+        showLowBalanceReferralNotice(data.balance, data.whatsapp_referrals, data.low_balance_notice);
         if (state.activeTab === "topup") void loadTopupDetails();
         const adminButton = document.getElementById("admin-tab-button");
         adminButton.hidden = !state.isAdmin;
@@ -325,7 +325,8 @@ async function fetchDashboard() {
 }
 
 let lowBalanceReferralNoticeShown = false;
-function showLowBalanceReferralNotice(balance, referrals) {
+function showLowBalanceReferralNotice(balance, referrals, notice) {
+    if (!notice?.enabled) return;
     const amount = Number(String(balance ?? "").replace(",", "."));
     if (state.isAdmin || lowBalanceReferralNoticeShown || balance == null ||
         !Number.isFinite(amount) || amount >= 1 || !referrals?.invite_link) return;
@@ -333,8 +334,8 @@ function showLowBalanceReferralNotice(balance, referrals) {
     const dialog = document.createElement("dialog");
     dialog.style.cssText = "max-width:min(85vw,420px);padding:24px;border:1px solid #888;border-radius:16px;background:var(--tg-theme-bg-color,#fff);color:var(--tg-theme-text-color,#222)";
     dialog.setAttribute("aria-label", "Referal hədiyyəsi");
-    dialog.appendChild(node("h3", "🎁 5 referala 1 manat hədiyyə!"));
-    dialog.appendChild(node("p", "5 yeni dostunu dəvət et, dəvətlər təsdiqləndikdə balansına 1 AZN hədiyyə qazan."));
+    dialog.appendChild(node("h3", notice.title));
+    dialog.appendChild(node("p", notice.message));
     const go = node("button", "Dostlarını dəvət et", "action-small");
     const close = node("button", "Bağla", "action-small");
     go.type = close.type = "button";
@@ -1572,6 +1573,13 @@ async function fetchBotHourlyPromos() {
     const status = document.getElementById("admin-hourly-status");
     try {
         const data = await api("/api/bot-promos");
+        const notice = data.low_balance_notice;
+        if (notice) {
+            document.getElementById("admin-low-balance-enabled").checked = notice.enabled;
+            document.getElementById("admin-low-balance-title").value = notice.title;
+            document.getElementById("admin-low-balance-message").value = notice.message;
+            document.getElementById("admin-low-balance-save").disabled = false;
+        }
         document.getElementById("admin-hourly-enabled").checked = !!data.enabled;
         document.getElementById("admin-hourly-interval").value = data.interval_minutes || 60;
         document.getElementById("admin-hourly-templates").value = (data.templates || []).join("\n");
@@ -1593,6 +1601,27 @@ async function fetchBotHourlyPromos() {
             + (data.storage_ready ? "" : " · ⚠️ Şəxsi arxiv hazır deyil");
     } catch (err) {
         if (status) status.textContent = "⚠️ Elan ayarları: " + err.message;
+    }
+}
+
+async function saveLowBalanceNotice(event) {
+    event.preventDefault();
+    if (!state.isAdmin) return;
+    const form = event.currentTarget;
+    const button = document.getElementById("admin-low-balance-save");
+    button.disabled = true;
+    try {
+        await api("/api/bot-promos", {method: "POST", body: {
+            action: "low_balance_notice",
+            enabled: form.elements.enabled.checked,
+            title: form.elements.notice_title.value,
+            message: form.elements.notice_message.value
+        }});
+        toast("Balans bildirişi saxlanıldı.", "success");
+    } catch (err) {
+        toast(err.message, "error");
+    } finally {
+        button.disabled = false;
     }
 }
 
