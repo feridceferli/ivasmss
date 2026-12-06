@@ -1576,6 +1576,7 @@ async function fetchBotHourlyPromos() {
         const notice = data.low_balance_notice;
         if (notice) {
             document.getElementById("admin-low-balance-enabled").checked = notice.enabled;
+            document.getElementById("admin-low-balance-bot-enabled").checked = !!notice.bot_enabled;
             document.getElementById("admin-low-balance-title").value = notice.title;
             document.getElementById("admin-low-balance-message").value = notice.message;
             document.getElementById("admin-low-balance-save").disabled = false;
@@ -1614,6 +1615,7 @@ async function saveLowBalanceNotice(event) {
         await api("/api/bot-promos", {method: "POST", body: {
             action: "low_balance_notice",
             enabled: form.elements.enabled.checked,
+            bot_enabled: form.elements.bot_enabled.checked,
             title: form.elements.notice_title.value,
             message: form.elements.notice_message.value
         }});

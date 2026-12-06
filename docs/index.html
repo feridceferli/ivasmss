@@ -667,7 +667,9 @@
                 <h4>Balans bildirişi</h4>
                 <p class="notice-mini">Balansı 1 AZN-dən az olan istifadəçilərə Mini App açıldıqda göstərilir.</p>
                 <form onsubmit="saveLowBalanceNotice(event)">
-                    <label class="price-free-check"><input name="enabled" id="admin-low-balance-enabled" type="checkbox"> Bildirişi göstər</label>
+                    <label class="price-free-check"><input name="enabled" id="admin-low-balance-enabled" type="checkbox"> Mini App-da göstər</label>
+                    <label class="price-free-check"><input name="bot_enabled" id="admin-low-balance-bot-enabled" type="checkbox"> Botdan hər saat mesaj göndər</label>
+                    <p class="notice-mini">İlk mesaj aktivləşdirdikdən bir saat sonra göndərilir. Balansı 1 AZN-dən az olan istifadəçilər mesaj alır. İstifadəçilər /promo_off ilə mesajları dayandıra bilər.</p>
                     <label class="notice-mini" for="admin-low-balance-title">Başlıq</label>
                     <input class="admin-input" name="notice_title" id="admin-low-balance-title" required maxlength="100">
                     <label class="notice-mini" for="admin-low-balance-message">Bildiriş mətni</label>
@@ -963,7 +965,7 @@
         <span>© 2026 · Web Dashboard</span>
     </div>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=low-balance-admin-1"></script>
+    <script src="app.js?v=low-balance-admin-2"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>

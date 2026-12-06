@@ -3985,6 +3985,57 @@ async def bot_hourly_promo_loop(app):
         await asyncio.sleep(30)
 
 
+async def low_balance_notice_loop(app):
+    from safe_broadcast import send_notice
+
+    while True:
+        await asyncio.sleep(30)
+        try:
+            if not user_backup.ready or app.bot_data.get("broadcast_running"):
+                continue
+            config = load_system_config()
+            notice = dict(low_balance_notice(config))
+            if not notice.get("bot_enabled", True):
+                continue
+            now = time.time()
+            due = notice.get("next_due_at", 0)
+            if now < due:
+                continue
+
+            app.bot_data["broadcast_running"] = True
+            try:
+                notice["next_due_at"] = now + 3600
+                config["low_balance_notice"] = notice
+                save_system_config(config)
+                await _backup_bot_promos_now()
+                if not due:
+                    continue
+                users = load_data(USER_DATA_FILE)
+                targets = []
+                for uid in bot_promo_recipients(users, load_banned_users()):
+                    if is_admin(uid):
+                        continue
+                    try:
+                        balance = float(users[str(uid)].get("balance", 0))
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    if balance < 1:
+                        targets.append(uid)
+                message = low_balance_bot_message(notice)
+                result = await send_notice(app.bot, targets, message)
+                print("[low-balance-notice] sent=" + str(result["sent"]), flush=True)
+            finally:
+                app.bot_data.pop("broadcast_running", None)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print("[low-balance-notice] worker error=" + type(exc).__name__, flush=True)
+
+
+def low_balance_bot_message(notice):
+    return notice["title"] + "\n\n" + notice["message"] + "\n\nBildirişləri dayandır: /promo_off"
+
+
 async def promo_preference_command(update, context):
     if not update.effective_chat or update.effective_chat.type != "private":
         return
@@ -6354,8 +6405,10 @@ async def miniapp_avatar_api(request):
         return _miniapp_cors(web.Response(status=502))
 
 
-def low_balance_notice():
-    return load_system_config().get("low_balance_notice", {
+def low_balance_notice(config=None):
+    if config is None:
+        config = load_system_config()
+    return config.get("low_balance_notice", {
         "enabled": True,
         "title": "🎁 5 referala 1 manat hədiyyə!",
         "message": "5 yeni dostunu dəvət et, dəvətlər təsdiqləndikdə balansına 1 AZN hədiyyə qazan.",
@@ -6416,7 +6469,10 @@ async def miniapp_dashboard(request):
         },
         "support_url": SUPPORT_LINK,
         "whatsapp_referrals": referrals,
-        "low_balance_notice": low_balance_notice(),
+        "low_balance_notice": {
+            key: value for key, value in low_balance_notice().items()
+            if key in ("enabled", "title", "message")
+        },
         "orders": orders,
     }))
 
@@ -6730,7 +6786,7 @@ async def miniapp_bot_promos_api(request):
             "recipients": len(bot_promo_recipients(registered, load_banned_users())),
             "storage_ready": bool(user_backup.ready),
             "status": dict(_hourly_promo_state),
-            "low_balance_notice": low_balance_notice(),
+            "low_balance_notice": {"bot_enabled": True, **low_balance_notice()},
         }
 
     if request.method == "GET":
@@ -6752,7 +6808,9 @@ async def miniapp_bot_promos_api(request):
     try:
         if action == "low_balance_notice":
             enabled, title, message = (body.get(key) for key in ("enabled", "title", "message"))
-            if (type(enabled) is not bool or not isinstance(title, str)
+            bot_enabled = body.get("bot_enabled")
+            if (type(enabled) is not bool or (bot_enabled is not None and type(bot_enabled) is not bool)
+                    or not isinstance(title, str)
                     or not isinstance(message, str) or not 1 <= len(title.strip()) <= 100
                     or not 1 <= len(message.strip()) <= 500):
                 return _miniapp_cors(web.json_response({
@@ -6762,9 +6820,23 @@ async def miniapp_bot_promos_api(request):
             if not user_backup.ready:
                 raise PromoConfigError("Şəxsi arxiv hazır deyil; ayarlar saxlanılmadı.")
             config = load_system_config()
-            config["low_balance_notice"] = {
+            previous = config.get("low_balance_notice", {})
+            bot_enabled = previous.get("bot_enabled", True) if bot_enabled is None else bot_enabled
+            notice = {
                 "enabled": enabled, "title": title.strip(), "message": message.strip(),
+                "bot_enabled": bot_enabled,
+                "next_due_at": (
+                    (previous.get("next_due_at", 0) or time.time() + 3600) if bot_enabled else 0
+                ),
             }
+            if bot_enabled:
+                from safe_broadcast import validate_notice
+                try:
+                    validate_notice(low_balance_bot_message(notice))
+                except ValueError as exc:
+                    return _miniapp_cors(web.json_response(
+                        {"error": "invalid_notice", "message": str(exc)}, status=400))
+            config["low_balance_notice"] = notice
             save_system_config(config)
             await _backup_bot_promos_now()
             return _miniapp_cors(web.json_response({"ok": True}))
@@ -7028,6 +7100,8 @@ async def post_init(application):
     asyncio.create_task(country_availability_loop(application))
     application.bot_data["hourly_user_promo_task"] = asyncio.create_task(
         bot_hourly_promo_loop(application))
+    application.bot_data["low_balance_notice_task"] = asyncio.create_task(
+        low_balance_notice_loop(application))
     application.bot_data["api_sales_promo_task"] = asyncio.create_task(
         api_sales_promotion_loop(application))
 
