@@ -77,6 +77,7 @@ from telegram.ext import (
     ContextTypes,
     filters,
     CallbackQueryHandler,
+    ApplicationHandlerStop,
 )
 from telegram.error import TelegramError
 from aiohttp import web
@@ -1491,6 +1492,10 @@ def main_keyboard(user_id):
             premium_inline_button(labels["mini_app"], "mini_app",
                                   web_app=WebAppInfo(url=WEBAPP_URL), style="primary")
         ])
+    # Ordinary users see only the Mini App entry point in Telegram.
+    # All legacy bot-panel actions remain available to administrators.
+    if not is_admin(user_id):
+        return InlineKeyboardMarkup(rows)
     rows.append([
         premium_inline_button("🧩 IVAS SMS WEB PANEL", "ivas_panel",
                               callback_data="menu_ivas_web_panel")
@@ -5132,6 +5137,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
     context.user_data.clear()
     lang = get_user_language(uid)
+    if is_admin(uid):
+        await update.effective_message.reply_text(
+            "⚙️ Admin bot paneli — Mini App və idarəetmə seçimləri:",
+            reply_markup=main_keyboard(uid),
+        )
+        return
     if update.effective_chat and update.effective_chat.type == "private" and WEBAPP_URL.startswith("https://"):
         # Telegram Mini Apps require a user tap. /start cannot open a WebView automatically.
         await update.effective_message.reply_text(
@@ -5386,6 +5397,15 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = query.from_user.id
     data = query.data
     await query.answer()
+
+    # Previously sent legacy buttons must not reopen the bot panel for users.
+    # Verification is kept so users can still satisfy channel requirements.
+    if not is_admin(uid) and data != "verify_me":
+        await query.message.reply_text(
+            "📲 Xidmətlərə Mini App-dən daxil olun.",
+            reply_markup=main_keyboard(uid),
+        )
+        return
 
     if data.startswith("hourly_admin_"):
         await bot_promo_admin_callback(query, context, data)
@@ -7106,7 +7126,24 @@ async def post_init(application):
         api_sales_promotion_loop(application))
 
 
+async def miniapp_only_command_gate(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Keep legacy slash-command panels admin-only without breaking Mini App flows."""
+    if not update.effective_user or is_admin(update.effective_user.id):
+        return
+    command = (update.effective_message.text or "").split(maxsplit=1)[0].split("@", 1)[0].lower()
+    # These are needed for onboarding, manual receipts, account linking and opt-out.
+    if command in {"/start", "/menu", "/topup", "/az_request", "/promo_off", "/promo_on"}:
+        return
+    if update.effective_chat and update.effective_chat.type == "private":
+        await update.effective_message.reply_text(
+            "📲 Bot xidmətləri Mini App-dədir. Açmaq üçün düyməyə toxunun.",
+            reply_markup=main_keyboard(update.effective_user.id),
+        )
+    raise ApplicationHandlerStop
+
+
 def register_handlers(app):
+    app.add_handler(MessageHandler(filters.COMMAND, miniapp_only_command_gate), group=-1)
     market_bot_ui.register(app)
     register_whatsapp_handlers(app, is_admin)
     app.add_handler(CommandHandler("numbers_txt", numbers_txt_command))
