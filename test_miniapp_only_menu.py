@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-from telegram.ext import ApplicationHandlerStop
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo, Update
+from telegram.ext import ApplicationHandlerStop, ContextTypes
 
 SOURCE = Path(__file__).with_name("main.py").read_text(encoding="utf-8")
 TREE = ast.parse(SOURCE)
@@ -53,6 +53,8 @@ class CommandGuardTests(unittest.IsolatedAsyncioTestCase):
         self.ns = {
             "is_admin": lambda uid: uid == 100,
             "ApplicationHandlerStop": ApplicationHandlerStop,
+            "Update": Update,
+            "ContextTypes": ContextTypes,
             "main_keyboard": lambda uid: "MINIAPP_ONLY",
         }
         self.guard = extract("miniapp_only_command_gate", self.ns)
