@@ -23,7 +23,8 @@ class TopupVisibilityTests(unittest.TestCase):
                        "user_backup.ready"):
             self.assertIn(marker, api)
         self.assertIn('"/api/topup-details"', src)
-        self.assertIn('args[0] == "topup"', src)
+        self.assertIn('args[0] in ("topup", "topup_card", "topup_m10")', src)
+        self.assertIn('re.fullmatch(r"topup_(card|m10)_[0-9]{3,7}", args[0])', src)
 
     def test_website_and_bot_linked(self):
         js = (ROOT / "docs/app.js").read_text(encoding="utf-8")
