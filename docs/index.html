@@ -497,7 +497,7 @@
                     <p class="notice-mini">Dəvətlər yalnız yeni Telegram hesablarına görə hesablanır. Digər xidmətlər üçün dəvət tələbi yoxdur.</p>
                 </div>
                 <div class="catalog-tools">
-                    <select id="profile-language' class="admin-input" aria-label="Dil seç">
+                    <select id="profile-language" class="admin-input" aria-label="Dil seç">
                         <option value="az">🇦🇿 Azərbaycan dili</option>
                         <option value="tr">🇹🇷 Türkçe</option>
                         <option value="en">🇬🇧 English</option>
@@ -899,6 +899,9 @@
                 <div class="card" id="admin-payment-card-section" style="margin-top:12px">
                     <h4>💳 Balans artırma üçün kart məlumatları</h4>
                     <p class="notice-mini">İstifadəçilər bu kart nömrəsini Balans artır bölməsində görəcəklər. Çek yalnız admin təsdiqləyəndə balansa əlavə olunur.</p>
+                    <label for="admin-topup-card">Bank kartı nömrəsi</label>
+                    <input id="admin-topup-card" class="admin-input" autocomplete="off" inputmode="numeric" placeholder="16 rəqəmli kart nömrəsi">
+                    <button type="button" class="action-small" onclick="saveTopupSettings('set_card')">💾 Kart nömrəsini saxla</button>
                     <label for="admin-topup-m10">m10 telefon nömrəsi</label>
                     <input id="admin-topup-m10" class="admin-input" autocomplete="off" inputmode="tel" placeholder="+994501234567">
                     <button type="button" class="action-small" onclick="saveTopupSettings('set_m10')">💾 m10 nömrəsini saxla</button>
@@ -965,7 +968,7 @@
         <span>© 2026 · Web Dashboard</span>
     </div>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=low-balance-admin-2"></script>
+    <script src="app.js?v=20261207-ci-fixes"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>
