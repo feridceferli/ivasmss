@@ -37,6 +37,7 @@ class AzerbaijanAccessTests(unittest.TestCase):
         }
         self.namespace["is_admin"] = extract("is_admin", self.namespace)
         self.namespace["is_az_range"] = extract("is_az_range", self.namespace)
+        self.namespace["az_section_visible"] = lambda uid: True
         self.namespace["az_range_allowed"] = extract("az_range_allowed", self.namespace)
 
     def test_country_code_normalization(self):
@@ -175,6 +176,7 @@ class ProviderAllocationTests(unittest.IsolatedAsyncioTestCase):
             "save_data": lambda *_: None,
             "get_user": lambda uid: {"balance": 0.0},
         }
+        self.ns["az_section_visible"] = lambda uid: True
         for name in ("is_admin", "is_az_range", "az_range_allowed"):
             self.ns[name] = extract(name, self.ns)
         self.get_number = extract("get_number_from_api", self.ns)
