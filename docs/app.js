@@ -14,6 +14,7 @@ const state = {
     azApproved: false,
     azVisible: false,
     isAdmin: false,
+    isSuperAdmin: false,
     smsDiagnosticsAvailable: false,
     countries: [],
     countryFilter: "",
@@ -196,6 +197,7 @@ function switchTab(tab) {
         loadTopupDetails();
         fetchAdminUsers();
         loadAdminTools();
+        if (state.isSuperAdmin) loadAdminRoles();
         fetchPrices();
         fetchApiSales();
         fetchBotHourlyPromos();
@@ -301,6 +303,13 @@ async function fetchDashboard() {
         // Do not reset the picture during the periodic dashboard refresh.
         void updateTelegramAvatar(user);
         state.isAdmin = !!user.is_admin;
+        state.isSuperAdmin = state.isAdmin && !!user.is_super_admin;
+        for (const id of ["admin-roles-nav", "admin-roles-section"]) {
+            const element = document.getElementById(id);
+            if (element) element.hidden = !state.isSuperAdmin;
+        }
+        if (!state.isSuperAdmin) document.getElementById("admin-roles-list")?.replaceChildren();
+        if (!state.isAdmin && state.activeTab === "admin") switchTab("services");
         state.azApproved = !!user.az_approved;
         applyAzVisibility(user.az_section_visible);
         renderWhatsappReferrals(data.whatsapp_referrals);
@@ -313,7 +322,7 @@ async function fetchDashboard() {
         const todayCount = document.getElementById("ui-today-count");
         if (todayCount) todayCount.textContent = String(stats.today_numbers || 0);
         setStatus("🌍 Bütün ölkələr  ·  Bu gün: " + (stats.today_numbers || 0) +
-                  " nömrə  ·  " + (state.isAdmin ? "👑 Admin" : "🔐 Təhlükəsiz giriş"));
+                  " nömrə  ·  " + (state.isSuperAdmin ? "👑 Super admin" : state.isAdmin ? "🛡 Admin" : "🔐 Təhlükəsiz giriş"));
         updatePermissionStatus();
         return data;
     } catch (err) {
@@ -1478,6 +1487,90 @@ async function adminBalanceChange() {
     }
 }
 
+
+let adminRoleBusy = false;
+
+function adminRoleError(err) {
+    return ({
+        forbidden: "Bu bölməni yalnız super admin idarə edə bilər.",
+        invalid_user_id: "Telegram ID-ni düzgün daxil edin.",
+        user_not_found: "İstifadəçi tapılmadı. Əvvəlcə botda /start yazmalıdır.",
+        banned_target: "Bloklanmış istifadəçiyə admin rolu verilə bilməz.",
+        super_admin_protected: "Super adminin rolunu dəyişmək olmaz.",
+        storage_not_ready: "Davamlı yaddaş və ya özəl GitHub yedəyi hazır deyil.",
+        admin_backup_failed: "Dəyişiklik serverdə saxlanıldı, lakin özəl yedək təsdiqlənmədi. Yenidən yoxlayın.",
+        storage_error: "Admin rollarını oxumaq və ya saxlamaq mümkün olmadı."
+    })[err.code] || err.message;
+}
+
+function renderAdminRoles(data) {
+    if (!state.isSuperAdmin) return;
+    const list = document.getElementById("admin-roles-list");
+    list.replaceChildren();
+    for (const user of data.admins || []) {
+        const row = node("div", null, "admin-user-line");
+        const identity = node("div", null, "admin-user-identity");
+        identity.appendChild(node("strong", user.role === "super_admin" ? "👑 Super admin" : "🛡 Admin"));
+        identity.appendChild(node("small", [user.name, user.username ? "@" + user.username.replace(/^@/, "") : "", "ID: " + user.id].filter(Boolean).join(" · ")));
+        row.appendChild(identity);
+        if (user.role !== "super_admin") {
+            const remove = node("button", "Adminliyi ləğv et", "action-small");
+            remove.type = "button";
+            remove.addEventListener("click", () => changeAdminRole("remove", user.id));
+            row.appendChild(remove);
+        } else {
+            row.appendChild(node("small", "🔒 Qorunur", "notice-mini"));
+        }
+        list.appendChild(row);
+    }
+}
+
+async function loadAdminRoles() {
+    if (!state.isSuperAdmin || adminRoleBusy) return;
+    const status = document.getElementById("admin-roles-status");
+    status.textContent = "Adminlər yüklənir...";
+    try {
+        const data = await api("/api/admin-roles");
+        renderAdminRoles(data);
+        status.textContent = "Adminlər: " + data.admins.length;
+    } catch (err) {
+        status.textContent = "⚠️ " + adminRoleError(err);
+    }
+}
+
+function addDelegatedAdmin(event) {
+    event.preventDefault();
+    if (!state.isSuperAdmin) return;
+    const id = document.getElementById("admin-role-target").value.trim();
+    if (!/^[1-9][0-9]{0,15}$/.test(id) || Number(id) >= 2**52) {
+        document.getElementById("admin-roles-status").textContent = "Telegram ID-ni düzgün daxil edin.";
+        return;
+    }
+    void changeAdminRole("add", id);
+}
+
+async function changeAdminRole(action, id) {
+    if (!state.isSuperAdmin || adminRoleBusy || !["add", "remove"].includes(action)) return;
+    const status = document.getElementById("admin-roles-status");
+    const button = document.getElementById("admin-role-add");
+    adminRoleBusy = true;
+    button.disabled = true;
+    status.textContent = "Yadda saxlanılır...";
+    try {
+        const data = await api("/api/admin-roles", {method: "POST", body: {action, user_id: String(id)}});
+        renderAdminRoles(data);
+        if (action === "add") document.getElementById("admin-role-target").value = "";
+        status.textContent = action === "add" ? "✅ Admin əlavə edildi." : "✅ Adminlik ləğv edildi.";
+    } catch (err) {
+        status.textContent = "⚠️ " + adminRoleError(err);
+        if (err.savedLocally) {
+            try { renderAdminRoles(await api("/api/admin-roles")); } catch (_) { /* retain warning */ }
+        }
+    } finally {
+        adminRoleBusy = false;
+        button.disabled = false;
+    }
+}
 
 let adminUsersCache = [];
 

@@ -388,7 +388,7 @@ Dəyişənləri Render **Environment** bölməsində və ya lokal terminalın m�
 
 *Başlama üçün `AZE_SMS_API_KEY` və ya `VOLTX_API_KEY` dəyərlərindən biri olmalıdır.
 
-Admin icazələri hazırda `main.py` daxilindəki `ADMINS` siyahısı ilə idarə olunur. `ADMIN_ID` adlı mühit dəyişəni hazırkı kodda bu siyahını dəyişmir.
+Mövcud yeganə sahib hesabı `main.py`-dəki `SUPER_ADMIN_ID` olaraq qorunur. Mini App → Admin → Adminlər bölməsində yalnız super admin botda qeydiyyatdan keçmiş istifadəçinin Telegram ID-si ilə admin əlavə edə və onun rolunu ləğv edə bilər. Yeni adminlər mövcud admin panelindən istifadə edə bilər, lakin adminləri idarə edə və super admini bloklaya bilməzlər. Rollar `admin_roles.json` faylında (`DB_FOLDER` təyin olunubsa həmin qovluqda) saxlanılır və konfiqurasiya olunmuş özəl GitHub yedəyinə yazılır. Yedək konfiqurasiya olunubsa, rollar yalnız bərpadan sonra aktivləşir; yedək və davamlı disk olmadan rol dəyişikliyi mümkün deyil.
 
 > [!NOTE]
 > Hazırkı kod `.env` faylını avtomatik oxumur. Təkcə `.env.example` faylını kopyalamaq kifayət deyil; dəyərlər prosesin mühitinə ötürülməlidir.
@@ -530,7 +530,7 @@ GitHub Actions-da toplu bildiriş və Premium UI üçün ayrıca yoxlamalar möv
 | Mini App 401 qaytarır | Mini App-i Telegram botundan açın; bot tokeni və sessiya uyğunluğunu yoxlayın |
 | Mini App backend-ə qoşulmur | `docs/app.js` daxilindəki `API_BASE` və backend vəziyyəti |
 | Server başlamır | `BOT_TOKEN`, API açarı və `WEBHOOK_URL` / `RENDER_EXTERNAL_URL` |
-| Admin menyusu görünmür | Telegram istifadəçi ID-sinin `ADMINS` siyahısında olması |
+| Admin menyusu görünmür | Super adminin Mini App-da istifadəçinin Telegram ID-sinə admin rolu verməsi |
 
 ## Məxfi məlumatlar
 

@@ -633,6 +633,7 @@
                 <h4>🧭 Admin idarəetmə mərkəzi</h4>
                 <p class="notice-mini">Bölməni seçərək birbaşa idarəetmə alətlərinə keçin. Səlahiyyətlər serverdə yoxlanılır.</p>
                 <div class="admin-nav-grid">
+                    <button id="admin-roles-nav" class="action-small" hidden onclick="adminJump('admin-roles-section')">👑 Adminlər</button>
                     <button class="action-small" onclick="adminJump('admin-users-section')">👥 İstifadəçilər</button>
                     <button class="action-small" onclick="adminJump('admin-wa-referral-section')">🎁 WhatsApp dəvətləri</button>
                     <button class="action-small" onclick="adminJump('admin-api-sales-section')">🛒 API Satışı</button>
@@ -650,6 +651,19 @@
                     <button class="action-small" onclick="adminJump('admin-archive-section')">📦 Arxiv</button>
                 </div>
             </div>
+            <section class="card" id="admin-roles-section" hidden aria-labelledby="admin-roles-heading">
+                <h4 id="admin-roles-heading">👑 Adminlər</h4>
+                <p class="notice-mini">Yalnız super admin yeni admin əlavə edə və adminliyini ləğv edə bilər.</p>
+                <form onsubmit="addDelegatedAdmin(event)">
+                    <label for="admin-role-target">Telegram istifadəçi ID-si</label>
+                    <input id="admin-role-target" class="admin-input" inputmode="numeric" autocomplete="off" maxlength="16" pattern="[1-9][0-9]{0,15}" placeholder="Məs: 123456789" required>
+                    <p class="notice-mini">İstifadəçi əvvəlcə botu /start ilə açmalıdır.</p>
+                    <button type="submit" id="admin-role-add" class="action-small">➕ Admin əlavə et</button>
+                </form>
+                <div id="admin-roles-status" class="notice-mini" role="status" aria-live="polite"></div>
+                <div id="admin-roles-list" class="catalog-scroll" style="margin-top:12px"></div>
+                <button type="button" class="action-small" onclick="loadAdminRoles()">🔄 Siyahını yenilə</button>
+            </section>
             <section class="card" id="admin-rental-section">
                 <h4>⏱ Nömrə və xidmət idarəetməsi</h4>
                 <p class="notice-mini">Dəyişikliklər bütün istifadəçilərə tətbiq edilir. Mövcud aktiv nömrələrin vaxtı da yeni limitə uyğun hesablanır.</p>
@@ -965,7 +979,7 @@
         <span>© 2026 · Web Dashboard</span>
     </div>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=low-balance-admin-2"></script>
+    <script src="app.js?v=20261217-admin-roles"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>

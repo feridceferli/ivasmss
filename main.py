@@ -1,5 +1,6 @@
 import asyncio
 from data_storage import data_path, atomic_save
+from admin_roles import AdminRoles, parse_admin_id
 from number_archive import NumberArchive, txt_chunks
 from otp_leaderboard import otp_leaderboards, leaderboard_page
 from user_backup import UserProfileBackup
@@ -106,6 +107,7 @@ if API_KEY:
     HEADERS["mauthapi"] = API_KEY
 
 USER_DATA_FILE = data_path("users.json")
+ADMIN_ROLES_FILE = data_path("admin_roles.json")
 PAID_SMS_FILE = data_path("paid_sms.json")
 STATS_FILE = data_path("user_stats.json")
 BANNED_USERS_FILE = data_path("banned_users.json")
@@ -129,6 +131,7 @@ user_backup = UserProfileBackup(
     news_file=data_path(WORLD_NEWS_STATE_FILE),
     referral_file=WA_REFERRAL_SETTINGS_FILE,
     extra_files={
+        "admin_roles": ADMIN_ROLES_FILE,
         "system_config": SYSTEM_CONFIG_FILE,
         "number_prices": NUMBER_PRICES_FILE,
         "user_otp_rates": USER_OTP_RATE_FILE,
@@ -153,7 +156,24 @@ rental_ledger = RentalLedger(RENTAL_LEDGER_FILE, user_backup.changed)
 manual_topups = ManualTopups(MANUAL_TOPUPS_FILE, user_backup.changed)
 
 # ==================== MULTIPLE ADMINS CONFIGURATION ====================
-ADMINS = [5152261397]
+SUPER_ADMIN_ID = 5152261397
+
+
+def admin_roles_storage_ready():
+    # If private backup is configured, wait for restore before trusting any
+    # delegated privileges. A mounted DB folder also works without a backup.
+    backup_configured = bool(os.environ.get("NUMBER_ARCHIVE_GITHUB_REPO", "").strip()
+                             or os.environ.get("NUMBER_ARCHIVE_GITHUB_TOKEN", "").strip())
+    return user_backup.ready or (not backup_configured and bool(os.environ.get("DB_FOLDER", "").strip()))
+
+
+ADMINS = AdminRoles(ADMIN_ROLES_FILE, SUPER_ADMIN_ID,
+                    admin_roles_storage_ready, user_backup.changed)
+_admin_roles_lock = asyncio.Lock()
+
+
+def is_super_admin(uid):
+    return uid == SUPER_ADMIN_ID
 
 OTP_GROUP_ID =-1003812747446
 
@@ -1362,11 +1382,15 @@ def save_banned_users(banned_list):
 
 
 def is_user_banned(uid):
+    if str(uid) == str(SUPER_ADMIN_ID):
+        return False
     banned_list = load_banned_users()
     return str(uid) in banned_list
 
 
 def ban_user(uid):
+    if str(uid) == str(SUPER_ADMIN_ID) or is_admin(int(uid)):
+        return False
     banned_list = load_banned_users()
     uid_str = str(uid)
     if uid_str not in banned_list:
@@ -3407,6 +3431,10 @@ async def process_ban_user(update, context):
     uid_to_ban_int = int(uid_to_ban)
     if not user_exists(uid_to_ban_int):
         await update.effective_message.reply_text("❌ USER NOT FOUND!")
+        context.user_data["admin_ban_mode"] = False
+        return
+    if is_admin(uid_to_ban_int):
+        await update.effective_message.reply_text("⛔ Admin hesabını bloklamaq olmaz.")
         context.user_data["admin_ban_mode"] = False
         return
     if is_user_banned(uid_to_ban_int):
@@ -6276,6 +6304,7 @@ async def miniapp_profile_api(request):
             "id": uid, "first_name": tg_user.get("first_name", ""),
             "last_name": tg_user.get("last_name", ""), "username": tg_user.get("username", ""),
             "is_admin": is_admin(uid),
+            "is_super_admin": is_super_admin(uid),
         },
         "language": get_user_language(uid),
         "balance": format_balance(user.get("balance", 0)),
@@ -6457,6 +6486,7 @@ async def miniapp_dashboard(request):
             "username": tg_user.get("username", ""),
             "has_telegram_photo_url": bool(tg_user.get("photo_url")),
             "is_admin": is_admin(uid),
+            "is_super_admin": is_super_admin(uid),
             "az_approved": az_range_allowed(uid),
             "az_section_visible": az_section_visible(uid),
         },
@@ -6644,6 +6674,72 @@ async def miniapp_api_sales_api(request):
         print(f"[api-sales] Storage operation failed ({type(exc).__name__})", flush=True)
         return _miniapp_cors(web.json_response(
             {"error": "storage_error"}, status=503))
+
+
+async def miniapp_admin_roles_api(request):
+    """Only the immutable owner can list, grant or revoke admin roles."""
+    if request.method == "OPTIONS":
+        return _miniapp_cors(web.Response(status=204))
+
+    def reply(data, status=200):
+        return _miniapp_cors(web.json_response(
+            data, status=status, headers={"Cache-Control": "no-store"}))
+
+    tg_user, err = _miniapp_auth(request)
+    if not tg_user:
+        return reply({"error": "unauthorized", "reason": err}, 401)
+    uid = int(tg_user["id"])
+    if not is_super_admin(uid):
+        return reply({"error": "forbidden"}, 403)
+    if request.method not in ("GET", "POST"):
+        return reply({"error": "method_not_allowed"}, 405)
+    if not admin_roles_storage_ready():
+        return reply({"error": "storage_not_ready"}, 503)
+
+    def snapshot():
+        users = load_data(USER_DATA_FILE)
+        rows = []
+        for ident in [SUPER_ADMIN_ID, *ADMINS.delegated()]:
+            record = users.get(str(ident), {})
+            name = " ".join(str(record.get(key) or "").strip()
+                            for key in ("first_name", "last_name")).strip()
+            rows.append({"id": str(ident), "name": name[:180],
+                         "username": str(record.get("username") or "")[:100],
+                         "role": "super_admin" if ident == SUPER_ADMIN_ID else "admin"})
+        return {"admins": rows}
+
+    async with _admin_roles_lock:
+        try:
+            if request.method == "GET":
+                return reply(snapshot())
+            try:
+                body = await request.json()
+                if not isinstance(body, dict) or body.get("action") not in ("add", "remove"):
+                    raise ValueError("invalid_request")
+                target = parse_admin_id(body.get("user_id"))
+            except (ValueError, TypeError) as exc:
+                return reply({"error": "invalid_user_id" if str(exc) == "invalid_user_id"
+                              else "invalid_request"}, 400)
+            if target == SUPER_ADMIN_ID:
+                return reply({"error": "super_admin_protected"}, 403)
+            grant = body["action"] == "add"
+            if grant and not user_exists(target):
+                return reply({"error": "user_not_found"}, 404)
+            if grant and is_user_banned(target):
+                return reply({"error": "banned_target"}, 409)
+
+            ADMINS.change(target, grant)
+            if user_backup.ready:
+                try:
+                    async with httpx.AsyncClient(timeout=40, follow_redirects=False) as client:
+                        await user_backup.sync_once(client)
+                except Exception as exc:
+                    print(f"[admin-roles] Private backup failed ({type(exc).__name__})", flush=True)
+                    return reply({"error": "admin_backup_failed", "saved_locally": True,
+                                  **snapshot()}, 503)
+            return reply({"ok": True, **snapshot()})
+        except (OSError, ValueError, RuntimeError):
+            return reply({"error": "storage_error"}, 503)
 
 
 async def miniapp_admin_api(request):
@@ -7225,6 +7321,7 @@ async def run_combined_server():
     server.router.add_route("*", "/api/avatar", miniapp_avatar_api)
     server.router.add_route("*", "/api/orders", miniapp_orders_api)
     server.router.add_route("*", "/api/admin", miniapp_admin_api)
+    server.router.add_route("*", "/api/admin-roles", miniapp_admin_roles_api)
     server.router.add_route("*", "/api/admin-tools", miniapp_admin_tools_api)
     server.router.add_route("*", "/api/bot-promos", miniapp_bot_promos_api)
     server.router.add_route("*", "/api/api-sales", miniapp_api_sales_api)

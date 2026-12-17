@@ -33,10 +33,12 @@ class AzerbaijanAccessTests(unittest.TestCase):
         self.namespace = {
             "re": re, "ADMINS": [100],
             "load_data": lambda path: self.approved,
+            "load_system_config": lambda: {},
             "AZ_ACCESS_FILE": "test.json",
         }
         self.namespace["is_admin"] = extract("is_admin", self.namespace)
         self.namespace["is_az_range"] = extract("is_az_range", self.namespace)
+        self.namespace["az_section_visible"] = extract("az_section_visible", self.namespace)
         self.namespace["az_range_allowed"] = extract("az_range_allowed", self.namespace)
 
     def test_country_code_normalization(self):
@@ -160,6 +162,7 @@ class ProviderAllocationTests(unittest.IsolatedAsyncioTestCase):
             "re": re, "asyncio": asyncio,
             "ADMINS": [100], "AZ_ACCESS_FILE": "test.json",
             "load_data": lambda path: self.approved,
+            "load_system_config": lambda: {},
             "number_archive": archive,
             "client_async": SimpleNamespace(post=self.post),
             "BASE_URL": "https://example.invalid",
@@ -175,7 +178,7 @@ class ProviderAllocationTests(unittest.IsolatedAsyncioTestCase):
             "save_data": lambda *_: None,
             "get_user": lambda uid: {"balance": 0.0},
         }
-        for name in ("is_admin", "is_az_range", "az_range_allowed"):
+        for name in ("is_admin", "is_az_range", "az_section_visible", "az_range_allowed"):
             self.ns[name] = extract(name, self.ns)
         self.get_number = extract("get_number_from_api", self.ns)
 
