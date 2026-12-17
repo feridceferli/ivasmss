@@ -7,6 +7,7 @@ on:
       - "main.py"
       - "bot_languages.py"
       - "test_premium_ui.py"
+      - "test_miniapp_only_menu.py"
       - "requirements.txt"
       - ".github/workflows/premium-ui-tests.yml"
   pull_request:
@@ -15,6 +16,7 @@ on:
       - "main.py"
       - "bot_languages.py"
       - "test_premium_ui.py"
+      - "test_miniapp_only_menu.py"
       - "requirements.txt"
       - ".github/workflows/premium-ui-tests.yml"
 jobs:
@@ -30,4 +32,4 @@ jobs:
       - name: Check bot syntax
         run: python -m py_compile main.py premium_ui.py bot_languages.py && python -c "import main; assert callable(main.main)"
       - name: Test custom emoji UI and fallback
-        run: python -m unittest -v test_premium_ui
+        run: python -m unittest -v test_premium_ui test_miniapp_only_menu
