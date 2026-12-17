@@ -9,12 +9,15 @@ const API_BASE = "https://ivasmss.onrender.com";
 const TABS = ["services", "countries", "azerbaijan", "active", "history", "api-sales", "leaderboard", "profile", "topup", "guide", "admin"];
 const state = {
     activeTab: "services",
+    language: "en",
+    languageSaving: false,
     services: {},
     azCatalog: [],
     azApproved: false,
     azVisible: false,
     isAdmin: false,
     isSuperAdmin: false,
+    adminPermissions: [],
     smsDiagnosticsAvailable: false,
     countries: [],
     countryFilter: "",
@@ -26,6 +29,40 @@ const state = {
     whatsappReferrals: null,
     apiSales: {visible:false, products:[], owned:[]}
 };
+
+function canEditAdmin(permission) {
+    return state.isAdmin && (state.isSuperAdmin || state.adminPermissions.includes(permission));
+}
+
+function updateAdminEditControl(control, permission) {
+    control.dataset.adminEdit = permission;
+    let blocked = !canEditAdmin(permission);
+    // Preserve the ordinary validation/availability rules for these inputs.
+    if (control.id === "admin-low-balance-save" && control.dataset.adminReady !== "true") blocked = true;
+    if (control.id.endsWith("-pricing-amount")) {
+        const free = document.getElementById(control.id.replace("-amount", "-free"));
+        if (free?.checked) blocked = true;
+    }
+    control.disabled = blocked;
+    if (!canEditAdmin(permission)) control.title = "🔒 Yalnız baxış — redaktə icazəsi yoxdur";
+    else if (control.title.startsWith("🔒")) control.title = "";
+}
+
+function applyAdminPermissions() {
+    for (const control of document.querySelectorAll("[data-admin-edit]")) {
+        updateAdminEditControl(control, control.dataset.adminEdit);
+    }
+    for (const label of document.querySelectorAll("[data-admin-access]")) {
+        const keys = label.dataset.adminAccess.split(" ");
+        const count = keys.filter(canEditAdmin).length;
+        label.textContent = count === keys.length ? "✅ Redaktə icazəsi var" :
+            count === 0 ? "🔒 Yalnız baxış" : "⚠️ Qismən redaktə icazəsi";
+    }
+    const summary = document.getElementById("admin-access-summary");
+    if (summary) summary.textContent = state.isSuperAdmin ? "👑 Bütün redaktə icazələri aktivdir." :
+        state.adminPermissions.length ? "🛡 İcazəli bölmələrdə redaktə edə bilərsiniz. Digər bölmələr yalnız baxış üçündür." :
+        "🔒 Yalnız baxış hüququnuz var. Redaktə icazəsini super admin verir.";
+}
 
 function node(tag, text = "", className = "") {
     const item = document.createElement(tag);
@@ -58,7 +95,7 @@ function alertUser(message) {
     toast(message, /uğurlu|kopyalandı|✅/i.test(String(message)) ? "success" : "info");
     if (tg.initData && typeof tg.showAlert === "function") {
         try {
-            tg.showAlert(String(message));
+            tg.showAlert(window.appLocale?.t(String(message)) || String(message));
             return;
         } catch (_) {
             // Old Telegram clients and regular in-app browsers may not
@@ -115,6 +152,7 @@ async function api(path, options = {}) {
     try { data = await res.json(); } catch (_) { /* unavailable */ }
     if (!res.ok) {
         if (data.error === "membership_required") showMembershipGate(data.channels);
+        if (data.error === "admin_read_only" && path !== "/api/dashboard") void fetchDashboard();
         if (res.status === 401) {
             state.authFailed = true;
             window.websiteAuth?.requireLogin();
@@ -296,6 +334,7 @@ async function fetchDashboard() {
     try {
         const data = await api("/api/dashboard");
         const user = data.user || {};
+        if (!state.languageSaving) applyAppLanguage(data.language || "en");
         document.getElementById("user-name").textContent = user.first_name || "İstifadəçi";
         document.getElementById("user-id").textContent = "ID: " + (user.id || "—");
         document.getElementById("user-balance").textContent = (data.balance || "0.00") + " AZN";
@@ -304,11 +343,16 @@ async function fetchDashboard() {
         void updateTelegramAvatar(user);
         state.isAdmin = !!user.is_admin;
         state.isSuperAdmin = state.isAdmin && !!user.is_super_admin;
+        state.adminPermissions = state.isAdmin && Array.isArray(user.admin_permissions) ? user.admin_permissions : [];
+        applyAdminPermissions();
         for (const id of ["admin-roles-nav", "admin-roles-section"]) {
             const element = document.getElementById(id);
             if (element) element.hidden = !state.isSuperAdmin;
         }
-        if (!state.isSuperAdmin) document.getElementById("admin-roles-list")?.replaceChildren();
+        if (!state.isSuperAdmin) {
+            document.getElementById("admin-roles-list")?.replaceChildren();
+            closeAdminPermissionEditor();
+        }
         if (!state.isAdmin && state.activeTab === "admin") switchTab("services");
         state.azApproved = !!user.az_approved;
         applyAzVisibility(user.az_section_visible);
@@ -1194,7 +1238,9 @@ async function fetchIncomingSms() {
             const card = node("div", null, "sms-item");
             card.appendChild(node("strong", String(item.service || "SMS")));
             card.appendChild(node("p", "Nömrə: " + (item.number || "—"), "notice-mini"));
-            card.appendChild(node("p", String(item.message || "")));
+            const message = node("p", String(item.message || ""));
+            message.setAttribute("data-no-translate", "");
+            card.appendChild(message);
             card.appendChild(node("small", String(item.time || ""), "notice-mini"));
             container.appendChild(card);
         });
@@ -1330,7 +1376,7 @@ async function fetchProfile() {
             " · Son 7 gün: " + (stats.last7d_numbers || 0) +
             " · Ümumi: " + (stats.total_numbers || 0) + " nömrə" +
             (data.az_approved ? " · 🇦🇿 +994 təsdiqlənib" : " · 🇦🇿 +994 icazəsi yoxdur");
-        document.getElementById("profile-language").value = data.language || "az";
+        if (!state.languageSaving) applyAppLanguage(data.language || "en");
         const support = document.getElementById("support-link");
         if (typeof data.support_url === "string" &&
             /^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/.test(data.support_url)) {
@@ -1341,17 +1387,36 @@ async function fetchProfile() {
     }
 }
 
-async function saveProfileLanguage() {
-    const language = document.getElementById("profile-language").value;
-    if (!["az", "en", "tr"].includes(language)) {
-        alertUser("Yanlış dil seçimi.");
-        return;
+function applyAppLanguage(language) {
+    state.language = ["en", "az", "tr"].includes(language) ? language : "en";
+    window.appLocale?.setLanguage(state.language);
+    for (const id of ["app-language", "profile-language"]) {
+        const select = document.getElementById(id);
+        if (select) select.value = state.language;
     }
+}
+
+async function changeAppLanguage(language) {
+    if (state.languageSaving || !["en", "az", "tr"].includes(language)) return;
+    const previous = state.language;
+    state.languageSaving = true;
+    applyAppLanguage(language);
+    const selects = [document.getElementById("app-language"), document.getElementById("profile-language")].filter(Boolean);
+    selects.forEach(select => select.disabled = true);
     try {
         await api("/api/profile", {method: "POST", body: {language}});
-        alertUser("✅ Dil seçimi bot hesabınıza saxlandı.");
-        await fetchProfile();
-    } catch (err) { alertUser(err.message); }
+        toast("✅ Dil seçimi bot hesabınıza saxlandı.", "success");
+    } catch (err) {
+        applyAppLanguage(previous);
+        alertUser(err.message);
+    } finally {
+        state.languageSaving = false;
+        selects.forEach(select => select.disabled = false);
+    }
+}
+
+async function saveProfileLanguage() {
+    await changeAppLanguage(document.getElementById("profile-language").value);
 }
 
 let otpLifetimeOffset = 0;
@@ -1489,11 +1554,15 @@ async function adminBalanceChange() {
 
 
 let adminRoleBusy = false;
+let adminRoleData = {admins: [], permission_options: []};
+let selectedAdminRole = null;
 
 function adminRoleError(err) {
     return ({
         forbidden: "Bu bölməni yalnız super admin idarə edə bilər.",
         invalid_user_id: "Telegram ID-ni düzgün daxil edin.",
+        invalid_permissions: "İcazə seçimləri düzgün deyil.",
+        admin_not_found: "Bu admin artıq siyahıda deyil.",
         user_not_found: "İstifadəçi tapılmadı. Əvvəlcə botda /start yazmalıdır.",
         banned_target: "Bloklanmış istifadəçiyə admin rolu verilə bilməz.",
         super_admin_protected: "Super adminin rolunu dəyişmək olmaz.",
@@ -1505,6 +1574,7 @@ function adminRoleError(err) {
 
 function renderAdminRoles(data) {
     if (!state.isSuperAdmin) return;
+    adminRoleData = data;
     const list = document.getElementById("admin-roles-list");
     list.replaceChildren();
     for (const user of data.admins || []) {
@@ -1514,6 +1584,12 @@ function renderAdminRoles(data) {
         identity.appendChild(node("small", [user.name, user.username ? "@" + user.username.replace(/^@/, "") : "", "ID: " + user.id].filter(Boolean).join(" · ")));
         row.appendChild(identity);
         if (user.role !== "super_admin") {
+            const count = (user.permissions || []).length;
+            identity.appendChild(node("small", count ? count + "/" + (data.permission_options || []).length + " redaktə icazəsi" : "🔒 Yalnız baxış"));
+            const edit = node("button", "⚙️ İcazələri", "action-small");
+            edit.type = "button";
+            edit.addEventListener("click", () => openAdminPermissionEditor(user.id));
+            row.appendChild(edit);
             const remove = node("button", "Adminliyi ləğv et", "action-small");
             remove.type = "button";
             remove.addEventListener("click", () => changeAdminRole("remove", user.id));
@@ -1522,6 +1598,71 @@ function renderAdminRoles(data) {
             row.appendChild(node("small", "🔒 Qorunur", "notice-mini"));
         }
         list.appendChild(row);
+    }
+    if (selectedAdminRole) {
+        if (data.admins.some(item => item.id === selectedAdminRole && item.role === "admin")) {
+            openAdminPermissionEditor(selectedAdminRole, false);
+        } else closeAdminPermissionEditor();
+    }
+}
+
+function closeAdminPermissionEditor() {
+    selectedAdminRole = null;
+    const editor = document.getElementById("admin-permission-editor");
+    if (editor) editor.hidden = true;
+}
+
+function openAdminPermissionEditor(id, scroll = true) {
+    if (!state.isSuperAdmin) return;
+    const user = adminRoleData.admins.find(item => item.id === id && item.role === "admin");
+    if (!user) return;
+    selectedAdminRole = id;
+    const editor = document.getElementById("admin-permission-editor");
+    document.getElementById("admin-permission-title").textContent = "İcazələr · " + (user.name || user.username || id);
+    const container = document.getElementById("admin-permission-options");
+    container.replaceChildren();
+    for (const option of adminRoleData.permission_options || []) {
+        const item = node("label", null, "notice-mini");
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.value = option.key;
+        check.checked = (user.permissions || []).includes(option.key);
+        item.appendChild(check);
+        item.appendChild(document.createTextNode(option.label));
+        container.appendChild(item);
+    }
+    document.getElementById("admin-permission-status").textContent = "";
+    editor.hidden = false;
+    if (scroll) editor.scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+function selectAdminPermissions(checked) {
+    if (!state.isSuperAdmin || adminRoleBusy) return;
+    document.querySelectorAll("#admin-permission-options input").forEach(el => {el.checked = checked;});
+}
+
+async function saveAdminRolePermissions(event) {
+    event.preventDefault();
+    if (!state.isSuperAdmin || adminRoleBusy || !selectedAdminRole) return;
+    const target = selectedAdminRole;
+    const permissions = [...document.querySelectorAll("#admin-permission-options input:checked")].map(el => el.value);
+    const status = document.getElementById("admin-permission-status");
+    const button = document.getElementById("admin-permission-save");
+    adminRoleBusy = true;
+    button.disabled = true;
+    status.textContent = "İcazələr saxlanılır...";
+    try {
+        const data = await api("/api/admin-roles", {method:"POST", body:{action:"set_permissions", user_id:target, permissions}});
+        renderAdminRoles(data);
+        status.textContent = "✅ Redaktə icazələri yeniləndi.";
+    } catch (err) {
+        if (err.savedLocally) {
+            try { renderAdminRoles(await api("/api/admin-roles")); } catch (_) { /* retain warning */ }
+        }
+        status.textContent = "⚠️ " + adminRoleError(err);
+    } finally {
+        button.disabled = false;
+        adminRoleBusy = false;
     }
 }
 
@@ -1603,8 +1744,10 @@ function filterAdminUsers() {
         row.appendChild(identity);
         const actions = node("div", null, "quick-actions");
         const az = node("button", user.az_approved ? "🇦🇿 Ləğv et" : "🇦🇿 İcazə", "action-small");
+        updateAdminEditControl(az, "az_access");
         az.addEventListener("click", () => adminAzPermission(!user.az_approved, user.id));
         const ban = node("button", user.banned ? "🔓 Aç" : "🚫 Blokla", "action-small");
+        updateAdminEditControl(ban, "users");
         ban.addEventListener("click", () => adminUserAction(user.banned ? "unban" : "ban", user.id));
         actions.appendChild(az);
         actions.appendChild(ban);
@@ -1672,7 +1815,9 @@ async function fetchBotHourlyPromos() {
             document.getElementById("admin-low-balance-bot-enabled").checked = !!notice.bot_enabled;
             document.getElementById("admin-low-balance-title").value = notice.title;
             document.getElementById("admin-low-balance-message").value = notice.message;
-            document.getElementById("admin-low-balance-save").disabled = false;
+            const save = document.getElementById("admin-low-balance-save");
+            save.dataset.adminReady = "true";
+            updateAdminEditControl(save, "low_balance");
         }
         document.getElementById("admin-hourly-enabled").checked = !!data.enabled;
         document.getElementById("admin-hourly-interval").value = data.interval_minutes || 60;
@@ -1716,7 +1861,7 @@ async function saveLowBalanceNotice(event) {
     } catch (err) {
         toast(err.message, "error");
     } finally {
-        button.disabled = false;
+        updateAdminEditControl(button, "low_balance");
     }
 }
 
@@ -1791,6 +1936,7 @@ async function loadAdminTools() {
             checkbox.type = "checkbox";
             checkbox.checked = !!enabled;
             checkbox.dataset.method = method;
+            updateAdminEditControl(checkbox, "system");
             label.appendChild(checkbox);
             label.appendChild(document.createTextNode(" " + method));
             payment.appendChild(label);
@@ -1804,6 +1950,7 @@ async function loadAdminTools() {
             const row = node("div", null, "admin-user-line");
             row.appendChild(node("span", (channel.label || "Kanal") + " · " + channel.link));
             const remove = node("button", "❌ Sil", "action-small");
+            updateAdminEditControl(remove, "channels");
             remove.addEventListener("click", () => adminRemoveChannel(channel.link));
             row.appendChild(remove);
             channels.appendChild(row);
@@ -1858,13 +2005,13 @@ function setPriceFields(amountId, freeId, rule) {
     if (!amount || !free) return;
     free.checked = !!rule?.free;
     amount.value = (Number(rule?.cents || 0) / 100).toFixed(2);
-    amount.disabled = free.checked;
+    updateAdminEditControl(amount, "prices");
 }
 
 function onPriceFreeToggle(amountId, freeId) {
     const amount = document.getElementById(amountId);
     const free = document.getElementById(freeId);
-    amount.disabled = free.checked;
+    updateAdminEditControl(amount, "prices");
     if (free.checked) amount.value = "0.00";
     else if (Number(amount.value) <= 0) amount.value = "0.01";
 }

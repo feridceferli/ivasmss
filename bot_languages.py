@@ -1,11 +1,13 @@
 """Per-user Azerbaijani / English / Turkish UI language helpers."""
 from telegram import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 
-DEFAULT_LANGUAGE = "az"
+DEFAULT_LANGUAGE = "en"
 SUPPORTED_LANGUAGES = {"az", "en", "tr"}
 
 TEXT = {
     "az": {
+        "start_miniapp": "🚀 Mini App-i açmaq üçün düyməyə toxunun. Dili aşağıdan seçə bilərsiniz.",
+        "private_miniapp": "📲 Mini App-i açmaq üçün botun şəxsi çatına keçin.",
         "choose_range": "Range seçin:",
         "all_countries": "🌍 Bütün ölkələr",
         "choose_country": "Ölkə seçin:",
@@ -36,6 +38,8 @@ TEXT = {
         "mini_app": "🚀 MİNİ TƏTBİQ",
     },
     "tr": {
+        "start_miniapp": "🚀 Mini App’i açmak için düğmeye dokunun. Aşağıdan dilinizi seçebilirsiniz.",
+        "private_miniapp": "📲 Mini App’i açmak için botun özel sohbetine geçin.",
         "choose_range": "Aralık seçin:",
         "all_countries": "🌍 Tüm ülkeler",
         "choose_country": "Ülke seçin:",
@@ -66,6 +70,8 @@ TEXT = {
         "mini_app": "🚀 MİNİ UYGULAMA",
     },
     "en": {
+        "start_miniapp": "🚀 Tap the button to open the Mini App. Choose your language below.",
+        "private_miniapp": "📲 Open the bot in a private chat to launch the Mini App.",
         "choose_range": "Choose a range:",
         "all_countries": "🌍 All countries",
         "choose_country": "Choose a country:",
@@ -107,8 +113,8 @@ def t(language, key):
 
 def language_keyboard():
     return InlineKeyboardMarkup([[
-        InlineKeyboardButton("🇦🇿 Azərbaycan", callback_data="lang_az"),
         InlineKeyboardButton("🇬🇧 English", callback_data="lang_en"),
+        InlineKeyboardButton("🇦🇿 Azərbaycan", callback_data="lang_az"),
         InlineKeyboardButton("🇹🇷 Türkçe", callback_data="lang_tr"),
     ]])
 

@@ -388,7 +388,7 @@ Dəyişənləri Render **Environment** bölməsində və ya lokal terminalın m�
 
 *Başlama üçün `AZE_SMS_API_KEY` və ya `VOLTX_API_KEY` dəyərlərindən biri olmalıdır.
 
-Mövcud yeganə sahib hesabı `main.py`-dəki `SUPER_ADMIN_ID` olaraq qorunur. Mini App → Admin → Adminlər bölməsində yalnız super admin botda qeydiyyatdan keçmiş istifadəçinin Telegram ID-si ilə admin əlavə edə və onun rolunu ləğv edə bilər. Yeni adminlər mövcud admin panelindən istifadə edə bilər, lakin adminləri idarə edə və super admini bloklaya bilməzlər. Rollar `admin_roles.json` faylında (`DB_FOLDER` təyin olunubsa həmin qovluqda) saxlanılır və konfiqurasiya olunmuş özəl GitHub yedəyinə yazılır. Yedək konfiqurasiya olunubsa, rollar yalnız bərpadan sonra aktivləşir; yedək və davamlı disk olmadan rol dəyişikliyi mümkün deyil.
+Mövcud yeganə sahib hesabı `main.py`-dəki `SUPER_ADMIN_ID` olaraq qorunur. Mini App → Admin → Adminlər bölməsində yalnız super admin botda qeydiyyatdan keçmiş istifadəçinin Telegram ID-si ilə admin əlavə edə və onun rolunu ləğv edə bilər. Yeni və əvvəlki adminlər ilkin olaraq yalnız baxış icazəsinə malikdir. Super admin **Adminlər → İcazələri** düyməsindən hər admin üçün 17 ayrı redaktə hüququ seçə bilər. Seçilməyən bölmələr açıq görünür, lakin dəyişiklik düymələri və sahələr deaktivdir; server də hər dəyişiklik sorğusunda həmin hüququ yenidən yoxlayır. Adminlər öz icazələrini dəyişə, admin əlavə edə və super admini bloklaya bilməz. Köhnə Telegram çatındakı admin əməliyyatları (çek və çıxarış təsdiqi daxil olmaqla) yalnız super admin üçündür; digər adminlər icazəli redaktələri Mini App üzərindən edir. Rollar `admin_roles.json` faylında (`DB_FOLDER` təyin olunubsa həmin qovluqda) saxlanılır və konfiqurasiya olunmuş özəl GitHub yedəyinə yazılır. Yedək konfiqurasiya olunubsa, rollar yalnız bərpadan sonra aktivləşir; yedək və davamlı disk olmadan rol dəyişikliyi mümkün deyil.
 
 > [!NOTE]
 > Hazırkı kod `.env` faylını avtomatik oxumur. Təkcə `.env.example` faylını kopyalamaq kifayət deyil; dəyərlər prosesin mühitinə ötürülməlidir.
@@ -562,3 +562,7 @@ Admin panelində **Ölkə və nömrə qiymətləri** bölməsindən hər ölkə 
 - Ödənişli nömrə uğurla ayrıldıqda istifadəçinin balansından məbləğ çıxılır; alınmayan sifarişlərdə öncədən ayrılmış balans geri qaytarılır. Botda da eyni qiymət qaydaları tətbiq edilir.
 - Qiymətlər `DB_FOLDER/number_prices.json` faylında saxlanır. **Render-də qalıcı disk olmadıqda restart/redeploy-dan sonra ayarlar itə bilər** — davamlı verilənlər bazası və ya disk quraşdırın.
 - 2FA/TOTP generatoru botdan və Mini App-dan çıxarılıb.
+
+### Mini App dili
+
+Yeni hesablar İngilis dili ilə başlayır; mövcud hesabların saxlanmış dil seçimi qorunur. Mini App-ın sol yuxarı dil seçimindən EN/AZ/TR arasında keçmək olar. Seçim hesab üzrə saxlanır və botun giriş düyməsində də istifadə olunur. Adi /start yalnız Mini App düyməsi və dil seçimləri göstərir; Telegram avtomatik açılışa icazə vermədiyi üçün düyməyə toxunmaq lazımdır. Ödəniş və veb hesab təsdiqi üçün xüsusi start keçidləri qorunur.

@@ -1,6 +1,6 @@
 import asyncio
 from data_storage import data_path, atomic_save
-from admin_roles import AdminRoles, parse_admin_id
+from admin_roles import AdminRoles, ADMIN_PERMISSIONS, parse_admin_id, parse_permissions
 from number_archive import NumberArchive, txt_chunks
 from otp_leaderboard import otp_leaderboards, leaderboard_page
 from user_backup import UserProfileBackup
@@ -174,6 +174,18 @@ _admin_roles_lock = asyncio.Lock()
 
 def is_super_admin(uid):
     return uid == SUPER_ADMIN_ID
+
+
+def admin_can_act(uid, route, action):
+    """Recheck current rights for every write, not browser-visible state."""
+    return not is_user_banned(uid) and ADMINS.can_act(uid, route, action)
+
+
+def admin_action_denied():
+    return _miniapp_cors(web.json_response(
+        {"error": "admin_read_only",
+         "message": "Bu bölməyə yalnız baxış icazəniz var. Super admindən redaktə icazəsi istəyin."},
+        status=403))
 
 OTP_GROUP_ID =-1003812747446
 
@@ -1504,7 +1516,17 @@ def detect_service(full_sms):
 # ==================== KEYBOARDS ====================
 def get_user_language(user_id):
     data = load_data(USER_DATA_FILE)
-    return normalize_language(data.get(str(user_id), {}).get("language", "az"))
+    return normalize_language(data.get(str(user_id), {}).get("language", "en"))
+
+def miniapp_entry_keyboard(user_id):
+    """The /start and verified membership entry point for every role."""
+    lang = get_user_language(user_id)
+    rows = []
+    if WEBAPP_URL.startswith("https://"):
+        rows.append([InlineKeyboardButton(t(lang, "mini_app"), web_app=WebAppInfo(url=WEBAPP_URL))])
+    rows.extend(language_keyboard().inline_keyboard)
+    return InlineKeyboardMarkup(rows)
+
 
 def main_keyboard(user_id):
     lang = get_user_language(user_id)
@@ -1556,7 +1578,7 @@ def main_keyboard(user_id):
             )
         ],
     ]
-    if is_admin(user_id):
+    if is_super_admin(user_id):
         rows.append([InlineKeyboardButton("📥 BÜTÜN NÖMRƏLƏR — TXT", callback_data="menu_all_numbers_txt")])
         rows.append([
             premium_inline_button(labels["admin"], "admin",
@@ -1565,7 +1587,7 @@ def main_keyboard(user_id):
     if api_sales_store._read().get("visible"):
         rows.append([InlineKeyboardButton("🛒 API SATIŞI", callback_data="menu_api_sales")])
     rows.append([InlineKeyboardButton("💳 BALANSI ARTIR", callback_data="menu_topup")])
-    if is_admin(user_id):
+    if is_super_admin(user_id):
         rows.append([InlineKeyboardButton("🔐 iVASMS XİDMƏTLƏRİ (ADMIN)", callback_data="market_admin_open")])
     rows.append([InlineKeyboardButton("📥 NÖMRƏLƏRİM — TXT", callback_data="menu_numbers_txt")])
     return InlineKeyboardMarkup(rows)
@@ -2445,7 +2467,7 @@ async def show_app_selection(update, context):
         )
         return
     context.user_data["la_services"] = filtered_services
-    keyboard = _build_services_keyboard(filtered_services, allow_custom=is_admin(uid))
+    keyboard = _build_services_keyboard(filtered_services, allow_custom=is_super_admin(uid))
     await update.effective_message.reply_text(
         "📡✨ XİDMƏT SEÇİN ✨📡\n\n"
         "<blockquote>API-də hazırda mövcud olan bütün xidmətlər aşağıda göstərilir.</blockquote>",
@@ -3243,6 +3265,9 @@ async def process_withdraw_cancel(update: Update, context: ContextTypes.DEFAULT_
 # ==================== ADMIN PANEL - WITHDRAW APPROVAL ====================
 async def admin_approve_withdraw(update, context, payment_id):
     query = update.callback_query
+    if not is_super_admin(query.from_user.id):
+        await query.answer("⛔ Yalnız super admin.", show_alert=True)
+        return
     await query.answer()
     wr = load_withdraw_requests()
     if payment_id not in wr:
@@ -3273,6 +3298,9 @@ async def admin_approve_withdraw(update, context, payment_id):
 
 async def admin_reject_withdraw(update, context, payment_id):
     query = update.callback_query
+    if not is_super_admin(query.from_user.id):
+        await query.answer("⛔ Yalnız super admin.", show_alert=True)
+        return
     await query.answer()
     wr = load_withdraw_requests()
     if payment_id not in wr:
@@ -3788,6 +3816,9 @@ async def handle_toggle_method_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ):
     query = update.callback_query
+    if not is_super_admin(query.from_user.id):
+        await query.answer("⛔ Yalnız super admin.", show_alert=True)
+        return
     await query.answer()
     data = query.data
     if data.startswith("toggle_method_"):
@@ -3919,8 +3950,8 @@ async def admin_list_channels(update, context):
 async def show_main_menu(update, context, uid):
     await context.bot.send_message(
         chat_id=uid,
-        text="🔹 PLEASE USE THE BUTTONS BELOW:",
-        reply_markup=main_keyboard(uid),
+        text=t(get_user_language(uid), "start_miniapp"),
+        reply_markup=miniapp_entry_keyboard(uid),
     )
 
 
@@ -4104,7 +4135,7 @@ async def bot_promo_admin_menu(message):
 
 
 async def bot_promo_admin_callback(query, context, data):
-    if not is_admin(query.from_user.id) or query.message.chat.type != "private":
+    if not is_super_admin(query.from_user.id) or query.message.chat.type != "private":
         return
     if data == "hourly_admin_toggle":
         config = load_bot_user_promos(BOT_PROMO_FILE)
@@ -4163,7 +4194,7 @@ async def bot_promo_admin_text(update, context, text):
 
 async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Open the existing announcement flow for an administrator in private chat."""
-    if not update.effective_user or not is_admin(update.effective_user.id):
+    if not update.effective_user or not is_super_admin(update.effective_user.id):
         await update.effective_message.reply_text("⛔ Bu komanda yalnız admin üçündür.")
         return
     if update.effective_chat.type != "private":
@@ -4206,25 +4237,25 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     text = normalize_button_input(update.message.text.strip())
 
-    if text == "🔐 iVASMS XİDMƏTLƏRİ" and is_admin(uid):
+    if text == "🔐 iVASMS XİDMƏTLƏRİ" and is_super_admin(uid):
         await market_bot_ui.admin_services(update, context)
         return
-    if text == "💳 GÖZLƏYƏN ÇEKLƏR" and is_admin(uid):
+    if text == "💳 GÖZLƏYƏN ÇEKLƏR" and is_super_admin(uid):
         await market_bot_ui.topups_command(update, context)
         return
 
-    if text == "📣 SAATLIQ NÖMRƏ ELANLARI" and is_admin(uid):
+    if text == "📣 SAATLIQ NÖMRƏ ELANLARI" and is_super_admin(uid):
         await bot_promo_admin_menu(update.effective_message)
         return
-    if context.user_data.get("hourly_promo_edit") and is_admin(uid):
+    if context.user_data.get("hourly_promo_edit") and is_super_admin(uid):
         await bot_promo_admin_text(update, context, text)
         return
 
-    if text == "🛒 API SATIŞI (ADMIN)" and is_admin(uid):
+    if text == "🛒 API SATIŞI (ADMIN)" and is_super_admin(uid):
         await api_sales_admin_bot(update.effective_message)
         return
 
-    if context.user_data.get("api_sale_price_id") and is_admin(uid):
+    if context.user_data.get("api_sale_price_id") and is_super_admin(uid):
         product_id = context.user_data["api_sale_price_id"]
         if text == "❌ CANCEL":
             context.user_data.pop("api_sale_price_id", None)
@@ -4264,7 +4295,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # Admin-only ordinary information notices to users who started this bot.
-    if text in ("📢 SEND MESSAGE TO ALL USERS", "📢 BÜTÜN İSTİFADƏÇİLƏRƏ MESAJ GÖNDƏR") and is_admin(uid):
+    if text in ("📢 SEND MESSAGE TO ALL USERS", "📢 BÜTÜN İSTİFADƏÇİLƏRƏ MESAJ GÖNDƏR") and is_super_admin(uid):
         if context.application.bot_data.get("broadcast_running"):
             await update.effective_message.reply_text("⏳ Əvvəlki bildiriş hələ göndərilir.")
             return
@@ -4280,7 +4311,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    if context.user_data.get("broadcast_mode") and is_admin(uid):
+    if context.user_data.get("broadcast_mode") and is_super_admin(uid):
         if text == "❌ CANCEL":
             context.user_data.pop("broadcast_mode", None)
             await update.effective_message.reply_text("❌ Ləğv edildi", reply_markup=admin_main_keyboard())
@@ -4332,13 +4363,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # Admin balance
-    if context.user_data.get("add_balance_mode") and is_admin(uid):
+    if context.user_data.get("add_balance_mode") and is_super_admin(uid):
         if context.user_data.get("pending_add_user"):
             await process_add_balance_amount(update, context)
         else:
             await process_add_balance_user(update, context)
         return
-    if context.user_data.get("remove_balance_mode") and is_admin(uid):
+    if context.user_data.get("remove_balance_mode") and is_super_admin(uid):
         if context.user_data.get("pending_remove_user"):
             await process_remove_balance_amount(update, context)
         else:
@@ -4346,42 +4377,48 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # Admin ban/unban
-    if context.user_data.get("admin_ban_mode") and is_admin(uid):
+    if context.user_data.get("admin_ban_mode") and is_super_admin(uid):
         await process_ban_user(update, context)
         return
-    if context.user_data.get("admin_unban_mode") and is_admin(uid):
+    if context.user_data.get("admin_unban_mode") and is_super_admin(uid):
         await process_unban_user(update, context)
         return
 
     # Admin change min withdraw
-    if context.user_data.get("admin_min_withdraw_mode") and is_admin(uid):
+    if context.user_data.get("admin_min_withdraw_mode") and is_super_admin(uid):
         await admin_change_min_withdraw_amount(update, context)
         return
 
     # Admin change OTP rate
-    if context.user_data.get("admin_otp_rate_mode") and is_admin(uid):
+    if context.user_data.get("admin_otp_rate_mode") and is_super_admin(uid):
         await admin_change_otp_rate_amount(update, context)
         return
 
     # Admin set user OTP rate
-    if context.user_data.get("admin_set_otp_rate_mode") == "user" and is_admin(uid):
+    if context.user_data.get("admin_set_otp_rate_mode") == "user" and is_super_admin(uid):
         await admin_set_user_otp_rate_user(update, context)
         return
-    if context.user_data.get("admin_set_otp_rate_mode") == "rate" and is_admin(uid):
+    if context.user_data.get("admin_set_otp_rate_mode") == "rate" and is_super_admin(uid):
         await admin_set_user_otp_rate_amount(update, context)
         return
 
     # Admin view user OTP rate
-    if context.user_data.get("admin_view_otp_rate_mode") and is_admin(uid):
+    if context.user_data.get("admin_view_otp_rate_mode") and is_super_admin(uid):
         await admin_view_user_otp_rate(update, context)
         return
 
     # Admin add/remove channel
-    if context.user_data.get("add_channel_mode") and is_admin(uid):
+    if context.user_data.get("add_channel_mode") and is_super_admin(uid):
         await admin_process_add_channel(update, context)
         return
-    if context.user_data.get("remove_channel_mode") and is_admin(uid):
+    if context.user_data.get("remove_channel_mode") and is_super_admin(uid):
         await admin_process_remove_channel(update, context)
+        return
+
+    # A previously granted legacy admin may have stale custom-range state.
+    if context.user_data.get("mode") in ("custom_range_collect", "custom_range") and not is_super_admin(uid):
+        context.user_data["mode"] = None
+        await update.effective_message.reply_text("🔒 Admin əməliyyatlarını Mini App-dan açın.")
         return
 
     # Collect number-only TXT results for one custom range.
@@ -4437,7 +4474,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # Ban check
-    if not is_admin(uid) and is_user_banned(uid):
+    if not is_super_admin(uid) and is_user_banned(uid):
         await update.effective_message.reply_text(
             "🚫 YOU ARE BANNED 🚫", reply_markup=main_keyboard(uid)
         )
@@ -4539,7 +4576,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # Admin panel
-    if text == "⚙️ ADMIN PANEL ⚙️" and is_admin(uid):
+    if text == "⚙️ ADMIN PANEL ⚙️" and is_super_admin(uid):
         context.user_data["admin_mode"] = "main"
         await update.effective_message.reply_text(
             "⌬━━━━━━━━━━━━━━━━━━━━⌬\n   WELCOME ADMIN PANEL\n⌬━━━━━━━━━━━━━━━━━━━━⌬",
@@ -4554,7 +4591,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    if text == "🔙 BACK TO ADMIN":
+    if text == "🔙 BACK TO ADMIN" and is_super_admin(uid):
         context.user_data["user_management_mode"] = None
         context.user_data["system_config_mode"] = None
         context.user_data["required_channels_mode"] = None
@@ -4567,7 +4604,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "👥 USER MANAGEMENT"
         and context.user_data.get("admin_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         context.user_data["user_management_mode"] = "main"
         await update.effective_message.reply_text(
@@ -4578,7 +4615,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "⚙️ SYSTEM CONFIGURATION"
         and context.user_data.get("admin_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         context.user_data["system_config_mode"] = "main"
         await update.effective_message.reply_text(
@@ -4589,7 +4626,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "🔗 REQUIRED CHANNELS"
         and context.user_data.get("admin_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         context.user_data["required_channels_mode"] = "main"
         await update.effective_message.reply_text(
@@ -4602,7 +4639,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "➕ ADD CHANNEL"
         and context.user_data.get("required_channels_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_add_channel_start(update, context)
         return
@@ -4610,7 +4647,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "❌ REMOVE CHANNEL"
         and context.user_data.get("required_channels_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_remove_channel_start(update, context)
         return
@@ -4618,13 +4655,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "📋 LIST CHANNELS"
         and context.user_data.get("required_channels_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_list_channels(update, context)
         return
 
     # System config submenu
-    if text == "🩺 SMS MONİTOR STATUSU" and is_admin(uid):
+    if text == "🩺 SMS MONİTOR STATUSU" and is_super_admin(uid):
         d = monitor_diagnostics
         msg = (
             "🩺 <b>SMS MONİTOR DİAQNOSTİKASI</b>\n\n"
@@ -4643,7 +4680,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "📈 TODAY ALL STATUS"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         t_n, t_o, s_n, s_o, tot_n, tot_o = get_global_system_stats()
         msg = (
@@ -4655,14 +4692,14 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(msg, parse_mode="HTML")
         return
 
-    if text == "👤 USER STATUS CHECK" and is_admin(uid):
+    if text == "👤 USER STATUS CHECK" and is_super_admin(uid):
         context.user_data["mode"] = "input_user_id"
         await update.effective_message.reply_text(
             "🔍 ENTER TELEGRAM ID:", reply_markup=cancel_keyboard()
         )
         return
 
-    if context.user_data.get("mode") == "input_user_id" and is_admin(uid):
+    if context.user_data.get("mode") == "input_user_id" and is_super_admin(uid):
         target_uid = text.strip()
         if not target_uid.isdigit():
             await update.effective_message.reply_text("❌ INVALID ID!")
@@ -4695,7 +4732,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "🆔 ALL USER ID"
         and context.user_data.get("user_management_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         users = get_all_users()
         if users:
@@ -4716,7 +4753,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "💰 ALL USER BALANCE"
         and context.user_data.get("user_management_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         user_db = load_data(USER_DATA_FILE)
         if user_db:
@@ -4742,19 +4779,19 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "👥 USER LIST (ALL)"
         and context.user_data.get("user_management_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_show_all_users(update, context)
         return
 
-    if text == "📜 BAN USER LIST" and is_admin(uid):
+    if text == "📜 BAN USER LIST" and is_super_admin(uid):
         await show_banned_users_list(update, context)
         return
 
     if (
         text == "⛔ BAN USER"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_ban_user_start(update, context)
         return
@@ -4762,7 +4799,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "🔓 UNBAN USER"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_unban_user_start(update, context)
         return
@@ -4770,7 +4807,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "➕ ADD BALANCE"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_add_balance_start(update, context)
         return
@@ -4778,7 +4815,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "➖ REMOVE BALANCE"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_remove_balance_start(update, context)
         return
@@ -4786,7 +4823,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "⚙️ CHANGE MIN WITHDRAW"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_change_min_withdraw_start(update, context)
         return
@@ -4794,7 +4831,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "💳 TOGGLE PAYMENT METHODS"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_toggle_payment_methods(update, context)
         return
@@ -4802,7 +4839,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "💲 CHANGE OTP PRICE"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_change_otp_rate_start(update, context)
         return
@@ -4810,7 +4847,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "🔧 SET USER OTP RATE"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_set_user_otp_rate_start(update, context)
         return
@@ -4818,19 +4855,19 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if (
         text == "📋 VIEW USER OTP RATE"
         and context.user_data.get("system_config_mode") == "main"
-        and is_admin(uid)
+        and is_super_admin(uid)
     ):
         await admin_view_user_otp_rate_start(update, context)
         return
 
     # Safe group notification tools (admin only)
-    if text == "🛠 BİLDİRİŞ ALƏTLƏRİ" and context.user_data.get("admin_mode") == "main" and is_admin(uid):
+    if text == "🛠 BİLDİRİŞ ALƏTLƏRİ" and context.user_data.get("admin_mode") == "main" and is_super_admin(uid):
         context.user_data["admin_tools_mode"] = "main"
         context.user_data.pop("group_notification_mode", None)
         await update.effective_message.reply_text("🛠 Bildiriş alətləri:", reply_markup=admin_tools_keyboard())
         return
 
-    if text == "📢 QRUPA BİLDİRİŞ" and context.user_data.get("admin_tools_mode") == "main" and is_admin(uid):
+    if text == "📢 QRUPA BİLDİRİŞ" and context.user_data.get("admin_tools_mode") == "main" and is_super_admin(uid):
         context.user_data["group_notification_mode"] = True
         await update.effective_message.reply_text(
             "📢 Qrupa göndəriləcək adi elan/status mətnini yazın.\n\nOTP, SMS və təsdiqləmə kodlarını göndərməyin.",
@@ -4838,20 +4875,20 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    if context.user_data.get("group_notification_mode") and is_admin(uid):
+    if context.user_data.get("group_notification_mode") and is_super_admin(uid):
         context.user_data["group_notification_mode"] = False
         ok, detail = await send_group_notification(update.effective_message.text or "")
         icon = "✅" if ok else "❌"
         await update.effective_message.reply_text(f"{icon} {detail}", reply_markup=admin_tools_keyboard())
         return
 
-    if text == "🧪 QRUP TESTİ" and context.user_data.get("admin_tools_mode") == "main" and is_admin(uid):
+    if text == "🧪 QRUP TESTİ" and context.user_data.get("admin_tools_mode") == "main" and is_super_admin(uid):
         ok, detail = await send_group_notification("🧪 Test bildirişi: qrup bildiriş sistemi işləyir.")
         icon = "✅" if ok else "❌"
         await update.effective_message.reply_text(f"{icon} {detail}", reply_markup=admin_tools_keyboard())
         return
 
-    if text == "ℹ️ BİLDİRİŞ STATUSU" and context.user_data.get("admin_tools_mode") == "main" and is_admin(uid):
+    if text == "ℹ️ BİLDİRİŞ STATUSU" and context.user_data.get("admin_tools_mode") == "main" and is_super_admin(uid):
         group_state = "✅ qurulub" if NOTIFY_GROUP_ID else "❌ qurulmayıb"
         token_state = "✅ qurulub" if NOTIFY_BOT_TOKEN else "❌ qurulmayıb"
         await update.effective_message.reply_text(
@@ -4860,7 +4897,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    if text == "🔙 İNZİBATÇI PANELİNƏ QAYIT" and context.user_data.get("admin_tools_mode") == "main" and is_admin(uid):
+    if text == "🔙 İNZİBATÇI PANELİNƏ QAYIT" and context.user_data.get("admin_tools_mode") == "main" and is_super_admin(uid):
         context.user_data.pop("admin_tools_mode", None)
         context.user_data.pop("group_notification_mode", None)
         await update.effective_message.reply_text("🔐 İnzibatçı paneli", reply_markup=admin_main_keyboard())
@@ -4898,7 +4935,7 @@ async def az_request_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
     # Only request authorization; never send an SMS or allocate a number.
     notices = 0
-    for admin_id in ADMINS:
+    for admin_id in (SUPER_ADMIN_ID,):
         try:
             await context.bot.send_message(
                 chat_id=admin_id,
@@ -4917,7 +4954,7 @@ async def az_request_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def az_approve_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not is_admin(update.effective_user.id) or update.effective_chat.type != "private":
+    if not is_super_admin(update.effective_user.id) or update.effective_chat.type != "private":
         await update.effective_message.reply_text("⛔ Yalnız admin.")
         return
     if len(context.args) != 1 or not context.args[0].isdigit():
@@ -4938,7 +4975,7 @@ async def az_approve_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def az_revoke_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not is_admin(update.effective_user.id) or update.effective_chat.type != "private":
+    if not is_super_admin(update.effective_user.id) or update.effective_chat.type != "private":
         await update.effective_message.reply_text("⛔ Yalnız admin.")
         return
     if len(context.args) != 1 or not context.args[0].isdigit():
@@ -5087,6 +5124,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db = load_data(USER_DATA_FILE)
         record = db.get(uid_str, {})
         record["user_id"] = uid_str
+        record.setdefault("language", "en")
         record["first_name"] = tg_user.first_name or ""
         record["last_name"] = tg_user.last_name or ""
         record["username"] = tg_user.username or ""
@@ -5097,6 +5135,21 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         save_data(db, USER_DATA_FILE)
     except Exception as e:
         print(f"User profile save error: {e}")
+
+    args = context.args
+    # Login/payment deep links need the existing chat confirmation flow.
+    # For normal starts the Mini App itself enforces channel membership.
+    deep_link = bool(args and (str(args[0]).startswith("connect_") or
+                               re.fullmatch(r"topup(?:_(?:card|m10)(?:_[0-9]{3,7})?)?", str(args[0]))))
+    if not deep_link:
+        context.user_data.clear()
+        lang = get_user_language(uid)
+        if update.effective_chat and update.effective_chat.type == "private":
+            await update.effective_message.reply_text(
+                t(lang, "start_miniapp"), reply_markup=miniapp_entry_keyboard(uid))
+        else:
+            await update.effective_message.reply_text(t(lang, "private_miniapp"))
+        return
 
     channels = load_required_channels()
     if channels:
@@ -5148,44 +5201,28 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ]]),
         )
         return
-    if args:
-        param = args[0]
-        if is_range_request(param) and not (param.isdigit() and param in existing_data):
-            await request_queue.put({
-                "type": "auto_number",
-                "update": update,
-                "context": context,
-                "range_text": param,
-            })
-            return
     context.user_data.clear()
     lang = get_user_language(uid)
-    if update.effective_chat and update.effective_chat.type == "private" and WEBAPP_URL.startswith("https://"):
-        # Telegram Mini Apps require a user tap. /start cannot open a WebView automatically.
-        await update.effective_message.reply_text(
-            "🇦🇿 <b>AZE SMS PANEL</b>\n\n"
-            "🚀 Bütün əsas xidmətlər Mini App-dədir: dünya ölkələri və range-lər, "
-            "Azərbaycan operatorları, aktiv nömrələr, profil, balans və admin panel.\n\n"
-            "👇 <b>Mini App-i açmaq üçün düyməyə toxunun.</b>",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("🚀 MINI APP-İ AÇ", web_app=WebAppInfo(url=WEBAPP_URL))
-            ]]),
-        )
-        return
-    await update.effective_message.reply_text(
-        "📲 Mini App-ə daxil olmaq üçün botun şəxsi çatına keçin.",
-        reply_markup=main_keyboard(uid),
-    )
+    if update.effective_chat and update.effective_chat.type == "private":
+        await update.effective_message.reply_text(t(lang, "start_miniapp"),
+                                                  reply_markup=miniapp_entry_keyboard(uid))
+    else:
+        await update.effective_message.reply_text(t(lang, "private_miniapp"))
+
 
 
 async def legacy_menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Optional Telegram fallback; the Mini App is the primary entry point."""
     if not update.effective_user or is_user_banned(update.effective_user.id):
         return
+    uid = update.effective_user.id
+    if not is_super_admin(uid):
+        await update.effective_message.reply_text(t(get_user_language(uid), "start_miniapp"),
+                                                  reply_markup=miniapp_entry_keyboard(uid))
+        return
     await update.effective_message.reply_text(
         "⚙️ Telegram botunun ehtiyat menyusu:",
-        reply_markup=main_keyboard(update.effective_user.id),
+        reply_markup=main_keyboard(uid),
     )
 
 
@@ -5194,8 +5231,8 @@ async def api_sales_bot_menu(message, uid):
     if message.chat.type != "private":
         await message.reply_text("🔒 API satınalma bölməsini şəxsi çatda açın.")
         return
-    data = api_sales_store.list_products(uid, admin=is_admin(uid))
-    if not data["visible"] and not is_admin(uid) and not data["owned"]:
+    data = api_sales_store.list_products(uid, admin=is_super_admin(uid))
+    if not data["visible"] and not is_super_admin(uid) and not data["owned"]:
         await message.reply_text("🛒 API satışı hazırda bağlıdır.")
         return
     buttons = []
@@ -5209,7 +5246,7 @@ async def api_sales_bot_menu(message, uid):
             )])
     if data["owned"]:
         buttons.append([InlineKeyboardButton("📦 ALDIĞIM API-LƏR", callback_data="api_owned_list")])
-    if is_admin(uid):
+    if is_super_admin(uid):
         buttons.append([InlineKeyboardButton("⚙️ API SATIŞ ADMIN", callback_data="api_admin_menu")])
     await message.reply_text(
         "🛒 <b>API SATIŞI</b>\n\n"
@@ -5272,10 +5309,10 @@ async def api_sales_callback(query, uid, data, context):
     if data == "menu_api_sales":
         await api_sales_bot_menu(query.message, uid)
         return
-    if data == "api_admin_menu" and is_admin(uid):
+    if data == "api_admin_menu" and is_super_admin(uid):
         await api_sales_admin_bot(query.message)
         return
-    if data == "api_admin_promo" and is_admin(uid):
+    if data == "api_admin_promo" and is_super_admin(uid):
         try:
             async with _api_sales_persistence_lock:
                 if not user_backup.ready:
@@ -5288,7 +5325,7 @@ async def api_sales_callback(query, uid, data, context):
             await query.message.reply_text(
                 "⚠️ Qrup paylaşım ayarı şəxsi yedəkdə təsdiqlənmədi.")
         return
-    if data == "api_admin_preview" and is_admin(uid):
+    if data == "api_admin_preview" and is_super_admin(uid):
         preview = build_group_digest(api_sales_store._read(), WEBAPP_URL)
         if preview:
             await query.message.reply_text(
@@ -5297,7 +5334,7 @@ async def api_sales_callback(query, uid, data, context):
             await query.message.reply_text(
                 "ℹ️ Nümunə üçün əvvəlcə API Satışı bölməsini və ən azı bir API-ni aktiv edin.")
         return
-    if data == "api_admin_visibility" and is_admin(uid):
+    if data == "api_admin_visibility" and is_super_admin(uid):
         try:
             async with _api_sales_persistence_lock:
                 if not user_backup.ready:
@@ -5309,7 +5346,7 @@ async def api_sales_callback(query, uid, data, context):
         except ApiSalesError:
             await query.message.reply_text("⚠️ Görünmə dəyişikliyi şəxsi yedəkdə təsdiqlənmədi.")
         return
-    if data.startswith("api_admin_toggle_") and is_admin(uid):
+    if data.startswith("api_admin_toggle_") and is_super_admin(uid):
         ident = data.removeprefix("api_admin_toggle_")
         try:
             async with _api_sales_persistence_lock:
@@ -5324,7 +5361,7 @@ async def api_sales_callback(query, uid, data, context):
         except ApiSalesError:
             await query.message.reply_text("⚠️ API vəziyyəti şəxsi yedəkdə təsdiqlənmədi.")
         return
-    if data.startswith("api_admin_price_") and is_admin(uid):
+    if data.startswith("api_admin_price_") and is_super_admin(uid):
         ident = data.removeprefix("api_admin_price_")
         selected = next((p for p in api_sales_store.list_products(uid, admin=True)["products"]
                          if p["id"] == ident), None)
@@ -5415,11 +5452,18 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = query.data
     await query.answer()
 
+    if (data.startswith(("admin_approve_", "admin_reject_", "toggle_method_",
+                         "full_logs_", "hourly_admin_", "api_admin_"))
+            or data in ("menu_admin", "market_admin_open", "back_to_admin_panel")):
+        if not is_super_admin(uid):
+            await query.message.reply_text("🔒 Admin əməliyyatlarını Mini App-dan açın.")
+            return
+
     if data.startswith("hourly_admin_"):
         await bot_promo_admin_callback(query, context, data)
         return
     if data == "menu_api_sales" or data.startswith("api_"):
-        if is_admin(uid) or not is_user_banned(uid):
+        if is_super_admin(uid) or not is_user_banned(uid):
             await api_sales_callback(query, uid, data, context)
         return
 
@@ -5431,12 +5475,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db[str(uid)] = record
         save_data(db, USER_DATA_FILE)
         await query.edit_message_text(t(lang, "language_saved"))
-        menu_hint = (
-            "🔹 Aşağıdakı düymələrdən istifadə edin:" if lang == "az" else
-            "🔹 Aşağıdaki düğmeleri kullanın:" if lang == "tr" else
-            "🔹 PLEASE USE THE BUTTONS BELOW:"
-        )
-        await query.message.reply_text(menu_hint, reply_markup=main_keyboard(uid))
+        await query.message.reply_text(t(lang, "start_miniapp"), reply_markup=miniapp_entry_keyboard(uid))
         return
 
     if data.startswith("range_collect_stop_"):
@@ -5450,7 +5489,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await verify_user(update, context)
         return
 
-    if not is_admin(uid) and is_user_banned(uid):
+    if not is_super_admin(uid) and is_user_banned(uid):
         await query.edit_message_text("🚫 YOU ARE BANNED 🚫")
         return
 
@@ -5517,7 +5556,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "menu_topup":
         await market_bot_ui.topup_command(update, context)
         return
-    if data == "market_admin_open" and is_admin(uid):
+    if data == "market_admin_open" and is_super_admin(uid):
         await market_bot_ui.admin_services(update, context)
         return
     if data == "menu_active_numbers":
@@ -5565,7 +5604,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ]),
         )
         return
-    if data == "menu_admin" and is_admin(uid):
+    if data == "menu_admin" and is_super_admin(uid):
         context.user_data["admin_mode"] = "main"
         await query.message.reply_text("⌬━━━━━━━━━━━━━━━━━━━━⌬\n   WELCOME ADMIN PANEL\n⌬━━━━━━━━━━━━━━━━━━━━⌬", reply_markup=admin_main_keyboard())
         return
@@ -5702,7 +5741,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # CUSTOM RANGE
     if data in ("custom_range", "custom_range_single"):
-        if not is_admin(uid):
+        if not is_super_admin(uid):
             await query.message.reply_text("🔒 Fərdi diapazon yalnız admin üçündür.")
             return
         context.user_data["mode"] = ("custom_range" if data == "custom_range_single" else "custom_range_collect")
@@ -5735,7 +5774,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         displayed_services = dict(sorted(services.items()))
         context.user_data["la_services"] = displayed_services
-        keyboard = _build_services_keyboard(displayed_services, allow_custom=is_admin(uid))
+        keyboard = _build_services_keyboard(displayed_services, allow_custom=is_super_admin(uid))
         await query.message.edit_text(
             "📡✨ XİDMƏT SEÇİN ✨📡\n\n"
             "<blockquote>API-də hazırda mövcud olan bütün xidmətlər aşağıda göstərilir.</blockquote>",
@@ -5805,7 +5844,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not services:
             await query.edit_message_text('❌ Heç bir xidmət mövcud deyil.')
             return
-        keyboard = _build_services_keyboard(services, allow_custom=is_admin(uid))
+        keyboard = _build_services_keyboard(services, allow_custom=is_super_admin(uid))
         await query.edit_message_text(
             "📡✨ XİDMƏT SEÇİN ✨📡\n\n"
             "<blockquote>API-də hazırda mövcud olan bütün xidmətlər aşağıda göstərilir.</blockquote>",
@@ -5941,7 +5980,7 @@ async def webapp_data_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             ),
         )
     elif action in {"admin_panel", "system_config", "user_management", "required_channels"}:
-        if not is_admin(uid):
+        if not is_super_admin(uid):
             await update.effective_message.reply_text("⛔ Bu bölmə yalnız admin üçündür.")
             return
         if action == "admin_panel":
@@ -6156,6 +6195,8 @@ async def miniapp_topup_details_api(request):
         if not isinstance(body, dict):
             raise ValueError()
         action = body.get("action")
+        if not admin_can_act(uid, "topup-details", action):
+            return admin_action_denied()
         if action == "set_m10":
             manual_topups.set_m10(body.get("m10"))
         elif action == "set_contact":
@@ -6193,6 +6234,8 @@ async def miniapp_prices_api(request):
     except (ValueError, TypeError):
         return _miniapp_cors(web.json_response({"error": "invalid_body"}, status=400))
     action = body.get("action")
+    if not admin_can_act(uid, "prices", action):
+        return admin_action_denied()
     settings = load_number_prices()
     if action not in ("set_country", "reset_country", "set_range", "reset_range", "set_default"):
         return _miniapp_cors(web.json_response({"error": "bad_action"}, status=400))
@@ -6305,6 +6348,7 @@ async def miniapp_profile_api(request):
             "last_name": tg_user.get("last_name", ""), "username": tg_user.get("username", ""),
             "is_admin": is_admin(uid),
             "is_super_admin": is_super_admin(uid),
+            "admin_permissions": ADMINS.permissions(uid),
         },
         "language": get_user_language(uid),
         "balance": format_balance(user.get("balance", 0)),
@@ -6487,9 +6531,11 @@ async def miniapp_dashboard(request):
             "has_telegram_photo_url": bool(tg_user.get("photo_url")),
             "is_admin": is_admin(uid),
             "is_super_admin": is_super_admin(uid),
+            "admin_permissions": ADMINS.permissions(uid),
             "az_approved": az_range_allowed(uid),
             "az_section_visible": az_section_visible(uid),
         },
+        "language": get_user_language(uid),
         "balance": format_balance(user.get("balance", 0)),
         "stats": {
             "today_numbers": stats.get("today_numbers", 0),
@@ -6614,6 +6660,8 @@ async def miniapp_api_sales_api(request):
         if action != "buy" and not admin:
             raise ApiSalesError("forbidden")
         async with _api_sales_persistence_lock:
+            if action != "buy" and not admin_can_act(uid, "api-sales", action):
+                return admin_action_denied()
             # Reject operations if the private backup was not restored. Render's
             # free local filesystem is ephemeral and cannot safely store API keys.
             if not user_backup.ready:
@@ -6677,7 +6725,7 @@ async def miniapp_api_sales_api(request):
 
 
 async def miniapp_admin_roles_api(request):
-    """Only the immutable owner can list, grant or revoke admin roles."""
+    """Only the immutable owner can list, grant, revoke or edit admin rights."""
     if request.method == "OPTIONS":
         return _miniapp_cors(web.Response(status=204))
 
@@ -6705,8 +6753,11 @@ async def miniapp_admin_roles_api(request):
                             for key in ("first_name", "last_name")).strip()
             rows.append({"id": str(ident), "name": name[:180],
                          "username": str(record.get("username") or "")[:100],
-                         "role": "super_admin" if ident == SUPER_ADMIN_ID else "admin"})
-        return {"admins": rows}
+                         "role": "super_admin" if ident == SUPER_ADMIN_ID else "admin",
+                         "permissions": ADMINS.permissions(ident)})
+        return {"admins": rows,
+                "permission_options": [{"key": key, "label": label}
+                                       for key, label in ADMIN_PERMISSIONS.items()]}
 
     async with _admin_roles_lock:
         try:
@@ -6714,7 +6765,7 @@ async def miniapp_admin_roles_api(request):
                 return reply(snapshot())
             try:
                 body = await request.json()
-                if not isinstance(body, dict) or body.get("action") not in ("add", "remove"):
+                if not isinstance(body, dict) or body.get("action") not in ("add", "remove", "set_permissions"):
                     raise ValueError("invalid_request")
                 target = parse_admin_id(body.get("user_id"))
             except (ValueError, TypeError) as exc:
@@ -6728,7 +6779,14 @@ async def miniapp_admin_roles_api(request):
             if grant and is_user_banned(target):
                 return reply({"error": "banned_target"}, 409)
 
-            ADMINS.change(target, grant)
+            if body["action"] == "set_permissions":
+                try:
+                    values = parse_permissions(body.get("permissions"))
+                    ADMINS.set_permissions(target, values)
+                except ValueError as exc:
+                    return reply({"error": str(exc)}, 404 if str(exc) == "admin_not_found" else 400)
+            else:
+                ADMINS.change(target, grant)
             if user_backup.ready:
                 try:
                     async with httpx.AsyncClient(timeout=40, follow_redirects=False) as client:
@@ -6786,6 +6844,8 @@ async def miniapp_admin_api(request):
     except (ValueError, TypeError):
         return _miniapp_cors(web.json_response({"error": "invalid_request"}, status=400))
     action = body.get("action")
+    if not admin_can_act(uid, "admin", action):
+        return admin_action_denied()
     if action == "rental_settings":
         try:
             minutes = int(body.get("rental_minutes"))
@@ -6835,6 +6895,8 @@ async def miniapp_admin_api(request):
                 return _miniapp_cors(web.json_response({"error": "admin_target_forbidden"}, status=403))
             (ban_user if action == "ban" else unban_user)(target)
             return _miniapp_cors(web.json_response({"ok": True}))
+        if int(target) == SUPER_ADMIN_ID and not is_super_admin(uid):
+            return admin_action_denied()
         try:
             amount = float(body.get("amount"))
         except (TypeError, ValueError):
@@ -6901,6 +6963,8 @@ async def miniapp_bot_promos_api(request):
     except (ValueError, TypeError):
         return _miniapp_cors(web.json_response({"error": "invalid_body"}, status=400))
     action = body.get("action")
+    if not admin_can_act(uid, "bot-promos", action):
+        return admin_action_denied()
     try:
         if action == "low_balance_notice":
             enabled, title, message = (body.get(key) for key in ("enabled", "title", "message"))
@@ -7024,6 +7088,8 @@ async def miniapp_admin_tools_api(request):
     except (ValueError, TypeError):
         return _miniapp_cors(web.json_response({"error": "invalid_body"}, status=400))
     action = body.get("action")
+    if not admin_can_act(uid, "admin-tools", action):
+        return admin_action_denied()
     if action == "az_section_visibility":
         if type(body.get("visible")) is not bool:
             return _miniapp_cors(web.json_response({"error": "invalid_visibility"}, status=400))
@@ -7204,7 +7270,7 @@ async def post_init(application):
 
 def register_handlers(app):
     market_bot_ui.register(app)
-    register_whatsapp_handlers(app, is_admin)
+    register_whatsapp_handlers(app, is_super_admin)
     app.add_handler(CommandHandler("numbers_txt", numbers_txt_command))
     app.add_handler(CommandHandler("all_numbers_txt", all_numbers_txt_command))
     app.add_handler(CommandHandler("numbers_status", numbers_status_command))
@@ -7510,7 +7576,7 @@ async def miniapp_az_access_api(request):
             "error": "rate_limited", "message": "Təkrar sorğu üçün 5 dəqiqə gözləyin.",
         }, status=429))
     sent = 0
-    for admin_id in ADMINS:
+    for admin_id in (SUPER_ADMIN_ID,):
         try:
             await request.app["telegram_bot"].send_message(
                 chat_id=admin_id,
@@ -7729,12 +7795,12 @@ async def miniapp_get_number_api(request):
 
 market_bot_ui = MarketBotUI(
     catalog=market_catalog, topups=manual_topups, backup=user_backup,
-    is_admin=is_admin, is_banned=is_user_banned,
+    is_admin=is_super_admin, is_banned=is_user_banned,
     services=fetch_services_cached, user=get_user,
     load_users=lambda: load_data(USER_DATA_FILE),
     save_users=lambda rows: save_data(rows, USER_DATA_FILE),
     quote=lambda rid: quote_range(rid, load_number_prices()),
-    admins=ADMINS,
+    admins=(SUPER_ADMIN_ID,),
 )
 
 if __name__ == "__main__":

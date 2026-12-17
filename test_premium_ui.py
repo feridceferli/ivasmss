@@ -83,7 +83,9 @@ class PremiumEmojiTests(unittest.TestCase):
                 "InlineKeyboardButton": InlineKeyboardButton,
                 "t": t,
                 "is_admin": lambda uid: uid == 42,
+                "is_super_admin": lambda uid: uid == 42,
                 "az_range_allowed": lambda uid: uid == 42,
+                "az_section_visible": lambda uid: True,
                 "api_sales_store": type("FakeStore", (), {"_read": lambda self: {"visible": False}})(),
             }
             exec(code, namespace)

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="az">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -32,6 +32,8 @@
             margin: 0 auto;
         }
 
+        .app-language-bar { display:flex; align-items:center; gap:8px; justify-content:flex-start; margin:0 0 10px; }
+        .app-language-bar select { width:auto; min-width:132px; margin:0; }
         .card {
             background: var(--card-bg);
             border-radius: 14px;
@@ -178,6 +180,13 @@
         .tabs { overflow-x: auto; scrollbar-width: none; }
         .tab-btn { flex: 0 0 auto; }
         [hidden] { display: none !important; }
+        #tab-admin [data-admin-edit]:disabled { opacity:.65; cursor:not-allowed; }
+        .admin-permission-editor { margin-top:12px; }
+        .admin-permission-options { display:grid; gap:8px; margin:12px 0; }
+        .admin-permission-options label { display:flex; align-items:center; gap:10px; padding:8px; border-radius:8px; background:rgba(127,127,127,.08); }
+        .admin-permission-options input { width:18px; height:18px; flex-shrink:0; }
+        .admin-access-label { margin:4px 0 10px; font-weight:600; }
+
 
         /* Compact, mobile-first country and approval panels */
         .catalog-tools { display:flex; gap:8px; align-items:center; margin:0 0 10px; }
@@ -243,6 +252,14 @@
 </head>
 <body>
     <div class="container">
+        <div class="app-language-bar">
+            <label for="app-language">🌐 <span>Dil seç</span></label>
+            <select id="app-language" class="admin-input" aria-label="Dil seç" onchange="changeAppLanguage(this.value)">
+                <option value="en" selected>🇬🇧 English</option>
+                <option value="az">🇦🇿 Azərbaycan dili</option>
+                <option value="tr">🇹🇷 Türkçe</option>
+            </select>
+        </div>
         <header class="app-brand" aria-label="AZE SMS PANEL">
             <div class="app-brand-left">
                 <div class="app-brand-icon" aria-hidden="true">✦</div>
@@ -497,10 +514,10 @@
                     <p class="notice-mini">Dəvətlər yalnız yeni Telegram hesablarına görə hesablanır. Digər xidmətlər üçün dəvət tələbi yoxdur.</p>
                 </div>
                 <div class="catalog-tools">
-                    <select id="profile-language' class="admin-input" aria-label="Dil seç">
+                    <select id="profile-language" class="admin-input" aria-label="Dil seç">
+                        <option value="en">🇬🇧 English</option>
                         <option value="az">🇦🇿 Azərbaycan dili</option>
                         <option value="tr">🇹🇷 Türkçe</option>
-                        <option value="en">🇬🇧 English</option>
                     </select>
                     <button class="action-small" onclick="saveProfileLanguage()">💾 Yadda saxla</button>
                 </div>
@@ -545,7 +562,7 @@
             </div>
             <div class="card guide-intro">
                 <h4>🚀 İlk dəfə istifadə edirsiniz?</h4>
-                <p>Botun şəxsi çatında <code>/start</code> yazın. Lazım gələrsə, tələb olunan kanallara qoşulun. Botun <strong>Mini App</strong> düyməsinə toxunun. Adi bot menyusu üçün <code>/menu</code> yazın.</p>
+                <p>Botun şəxsi çatında <code>/start</code> yazın. Lazım gələrsə, tələb olunan kanallara qoşulun. Botun <strong>Mini App</strong> düyməsinə toxunun.</p>
                 <p class="notice-mini">Sistemdən Telegram Mini App daxilində və ya ivasmss.onrender.com saytında istifadə edə bilərsiniz. Saytdan giriş üçün botda Telegram hesabınızı təsdiqləyin.</p>
             </div>
             <div class="guide-steps" role="list" aria-label="İstifadə addımları">
@@ -632,6 +649,7 @@
             <div class="card" id="admin-overview">
                 <h4>🧭 Admin idarəetmə mərkəzi</h4>
                 <p class="notice-mini">Bölməni seçərək birbaşa idarəetmə alətlərinə keçin. Səlahiyyətlər serverdə yoxlanılır.</p>
+                <p id="admin-access-summary" class="notice-mini" role="status" aria-live="polite"></p>
                 <div class="admin-nav-grid">
                     <button id="admin-roles-nav" class="action-small" hidden onclick="adminJump('admin-roles-section')">👑 Adminlər</button>
                     <button class="action-small" onclick="adminJump('admin-users-section')">👥 İstifadəçilər</button>
@@ -653,7 +671,7 @@
             </div>
             <section class="card" id="admin-roles-section" hidden aria-labelledby="admin-roles-heading">
                 <h4 id="admin-roles-heading">👑 Adminlər</h4>
-                <p class="notice-mini">Yalnız super admin yeni admin əlavə edə və adminliyini ləğv edə bilər.</p>
+                <p class="notice-mini">Yalnız super admin admin əlavə edə, silə və bölmələr üzrə redaktə icazəsi verə bilər. Yeni adminlər yalnız baxa bilir.</p>
                 <form onsubmit="addDelegatedAdmin(event)">
                     <label for="admin-role-target">Telegram istifadəçi ID-si</label>
                     <input id="admin-role-target" class="admin-input" inputmode="numeric" autocomplete="off" maxlength="16" pattern="[1-9][0-9]{0,15}" placeholder="Məs: 123456789" required>
@@ -663,53 +681,70 @@
                 <div id="admin-roles-status" class="notice-mini" role="status" aria-live="polite"></div>
                 <div id="admin-roles-list" class="catalog-scroll" style="margin-top:12px"></div>
                 <button type="button" class="action-small" onclick="loadAdminRoles()">🔄 Siyahını yenilə</button>
+                <form id="admin-permission-editor" class="card admin-permission-editor" hidden onsubmit="saveAdminRolePermissions(event)">
+                    <h4 id="admin-permission-title">Redaktə icazələri</h4>
+                    <p class="notice-mini">Seçilən bölmələrdə dəyişiklik etmək olar. Seçilməyən bölmələr yalnız baxış üçün açıq qalır.</p>
+                    <div class="quick-actions">
+                        <button type="button" class="action-small" onclick="selectAdminPermissions(true)">Hamısını seç</button>
+                        <button type="button" class="action-small" onclick="selectAdminPermissions(false)">Yalnız baxış</button>
+                    </div>
+                    <div id="admin-permission-options" class="admin-permission-options"></div>
+                    <div class="quick-actions">
+                        <button type="submit" id="admin-permission-save" class="action-small">💾 İcazələri saxla</button>
+                        <button type="button" class="action-small" onclick="closeAdminPermissionEditor()">Bağla</button>
+                    </div>
+                    <p id="admin-permission-status" class="notice-mini" role="status" aria-live="polite"></p>
+                </form>
             </section>
             <section class="card" id="admin-rental-section">
                 <h4>⏱ Nömrə və xidmət idarəetməsi</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="rental"></p>
                 <p class="notice-mini">Dəyişikliklər bütün istifadəçilərə tətbiq edilir. Mövcud aktiv nömrələrin vaxtı da yeni limitə uyğun hesablanır.</p>
                 <label for="admin-rental-minutes">Nömrənin aktiv qalma müddəti (1–60 dəqiqə)</label>
-                <input class="admin-input" type="number" min="1" max="60" step="1" id="admin-rental-minutes" value="3">
+                <input class="admin-input" type="number" min="1" max="60" step="1" id="admin-rental-minutes" value="3" data-admin-edit="rental" disabled>
                 <label for="admin-rental-maximum">Eyni anda maksimum nömrə (1–10)</label>
-                <input class="admin-input" type="number" min="1" max="10" step="1" id="admin-rental-maximum" value="3">
+                <input class="admin-input" type="number" min="1" max="10" step="1" id="admin-rental-maximum" value="3" data-admin-edit="rental" disabled>
                 <label for="admin-service-order">Xidmət sırası — hər sətirdə bir xidmət kodu (məsələn wa, tg)</label>
-                <textarea class="admin-input" id="admin-service-order" rows="5" maxlength="8000"></textarea>
+                <textarea class="admin-input" id="admin-service-order" rows="5" maxlength="8000" data-admin-edit="rental" disabled></textarea>
                 <p class="notice-mini">Siyahıda olmayan xidmətlər avtomatik olaraq axırda görünür. Provayderin qaytarmadığı nömrələr əlavə edilmir.</p>
-                <button class="action-small" type="button" onclick="saveRentalSettings()">💾 Nömrə və xidmət ayarlarını saxla</button>
+                <button class="action-small" type="button" onclick="saveRentalSettings()" data-admin-edit="rental" disabled>💾 Nömrə və xidmət ayarlarını saxla</button>
                 <p class="notice-mini" id="admin-rental-status" role="status"></p>
             </section>
             <section class="card api-sales-admin" id="admin-low-balance-section">
                 <h4>Balans bildirişi</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="low_balance"></p>
                 <p class="notice-mini">Balansı 1 AZN-dən az olan istifadəçilərə Mini App açıldıqda göstərilir.</p>
                 <form onsubmit="saveLowBalanceNotice(event)">
-                    <label class="price-free-check"><input name="enabled" id="admin-low-balance-enabled" type="checkbox"> Mini App-da göstər</label>
-                    <label class="price-free-check"><input name="bot_enabled" id="admin-low-balance-bot-enabled" type="checkbox"> Botdan hər saat mesaj göndər</label>
+                    <label class="price-free-check"><input name="enabled" id="admin-low-balance-enabled" type="checkbox" data-admin-edit="low_balance" disabled> Mini App-da göstər</label>
+                    <label class="price-free-check"><input name="bot_enabled" id="admin-low-balance-bot-enabled" type="checkbox" data-admin-edit="low_balance" disabled> Botdan hər saat mesaj göndər</label>
                     <p class="notice-mini">İlk mesaj aktivləşdirdikdən bir saat sonra göndərilir. Balansı 1 AZN-dən az olan istifadəçilər mesaj alır. İstifadəçilər /promo_off ilə mesajları dayandıra bilər.</p>
                     <label class="notice-mini" for="admin-low-balance-title">Başlıq</label>
-                    <input class="admin-input" name="notice_title" id="admin-low-balance-title" required maxlength="100">
+                    <input class="admin-input" name="notice_title" id="admin-low-balance-title" required maxlength="100" data-admin-edit="low_balance" disabled>
                     <label class="notice-mini" for="admin-low-balance-message">Bildiriş mətni</label>
-                    <textarea class="admin-input" name="notice_message" id="admin-low-balance-message" required maxlength="500" rows="3"></textarea>
-                    <button type="submit" class="action-small" id="admin-low-balance-save" disabled>Yadda saxla</button>
+                    <textarea class="admin-input" name="notice_message" id="admin-low-balance-message" required maxlength="500" rows="3" data-admin-edit="low_balance" disabled></textarea>
+                    <button type="submit" class="action-small" id="admin-low-balance-save" disabled data-admin-edit="low_balance">Yadda saxla</button>
                 </form>
             </section>
             <section class="card api-sales-admin" id="admin-hourly-promos-section">
                 <h4>📣 Bot istifadəçilərinə saatlıq nömrə elanları</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="hourly_promos"></p>
                 <p class="notice-mini">Qısa elanlar qeydiyyatlı bot istifadəçilərinin şəxsi çatlarına göndərilir, qrupa yox. Mesajlar növbə ilə dəyişir. Heç bir OTP, API açarı və ya şəxsi nömrə paylaşılmır.</p>
                 <label class="price-free-check" for="admin-hourly-enabled">
-                    <input type="checkbox" id="admin-hourly-enabled">
+                    <input type="checkbox" id="admin-hourly-enabled" data-admin-edit="hourly_promos" disabled>
                     ✅ Avtomatik saatlıq elanları aktivləşdir
                 </label>
                 <label class="notice-mini" for="admin-hourly-interval">⏱ Interval (dəqiqə, standart 60)</label>
                 <input class="admin-input" id="admin-hourly-interval" type="number"
-                       min="60" max="1440" step="1" value="60" inputmode="numeric">
+                       min="60" max="1440" step="1" value="60" inputmode="numeric" data-admin-edit="hourly_promos" disabled>
                 <label class="notice-mini" for="admin-hourly-templates">✏️ Qısa mesajlar — hər sətirdə bir mesaj</label>
                 <textarea id="admin-hourly-templates" class="admin-input" rows="7" maxlength="2400"
-                          spellcheck="false" placeholder="📱 Gəl, nömrələrə bax! /start&#10;🔥 Yaxşı nömrə axtarırsan? /start"></textarea>
+                          spellcheck="false" placeholder="📱 Gəl, nömrələrə bax! /start&#10;🔥 Yaxşı nömrə axtarırsan? /start" data-admin-edit="hourly_promos" disabled></textarea>
                 <p class="notice-mini">1–10 mesaj, hər biri 8–220 simvol. Real nömrə mövcudluğu təsdiqlənmədikcə “yeni nömrələr gəldi” kimi iddialar istifadə etməyin. Hər mesajın altında /promo_off seçimi göstərilir.</p>
                 <p id="admin-hourly-status" class="notice-mini" role="status">Saatlıq elan ayarları yüklənir...</p>
                 <div class="quick-actions">
-                    <button type="button" class="action-small" onclick="saveBotHourlyPromos()">💾 Ayarları yadda saxla</button>
+                    <button type="button" class="action-small" onclick="saveBotHourlyPromos()" data-admin-edit="hourly_promos" disabled>💾 Ayarları yadda saxla</button>
                     <button type="button" class="action-small" onclick="previewBotHourlyPromos()">👁 Nümunə göstər</button>
-                    <button type="button" class="action-small" onclick="testBotHourlyPromos()">🧪 Yalnız mənə göndər</button>
+                    <button type="button" class="action-small" onclick="testBotHourlyPromos()" data-admin-edit="hourly_promos" disabled>🧪 Yalnız mənə göndər</button>
                 </div>
                 <pre id="admin-hourly-preview" class="notice-mini" hidden
                      style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
@@ -718,44 +753,46 @@
 
             <section class="card api-sales-admin" id="admin-api-sales-section">
                 <h4>🛒 API Satışı — Admin idarəetməsi</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="api_sales"></p>
                 <p class="notice-mini">Bölmənin görünməsini idarə edin, API əlavə edin, mövcud API məlumatını və qiyməti yeniləyin.</p>
                 <label class="price-free-check" for="admin-api-sales-visible">
-                    <input id="admin-api-sales-visible" type="checkbox">
+                    <input id="admin-api-sales-visible" type="checkbox" data-admin-edit="api_sales" disabled>
                     API Satışı bölməsi istifadəçilərə görünsün
                 </label>
-                <button type="button" class="action-small" onclick="saveApiSalesVisibility()">💾 Görünməni saxla</button>
+                <button type="button" class="action-small" onclick="saveApiSalesVisibility()" data-admin-edit="api_sales" disabled>💾 Görünməni saxla</button>
                 <p id="admin-api-sales-status" class="notice-mini" role="status"></p>
                 <label class="notice-mini" for="admin-api-sales-select">Dəyişmək istədiyiniz API</label>
                 <select class="admin-input" id="admin-api-sales-select" onchange="selectApiSalesProduct()">
                     <option value="">➕ Yeni API əlavə et</option>
                 </select>
                 <label class="notice-mini" for="admin-api-sales-name">API adı</label>
-                <input class="admin-input" id="admin-api-sales-name" maxlength="80" placeholder="Məsələn: SMS Panel API">
+                <input class="admin-input" id="admin-api-sales-name" maxlength="80" placeholder="Məsələn: SMS Panel API" data-admin-edit="api_sales" disabled>
                 <label class="notice-mini" for="admin-api-sales-description">Təsvir / istifadə qaydası</label>
-                <textarea class="admin-input" id="admin-api-sales-description" maxlength="600" rows="3" placeholder="API-nin imkanları və istifadə qaydası"></textarea>
+                <textarea class="admin-input" id="admin-api-sales-description" maxlength="600" rows="3" placeholder="API-nin imkanları və istifadə qaydası" data-admin-edit="api_sales" disabled></textarea>
                 <label class="notice-mini" for="admin-api-sales-endpoint">HTTPS endpoint (alıcıya göstəriləcək)</label>
-                <input class="admin-input" id="admin-api-sales-endpoint" type="url" maxlength="600" placeholder="https://api.example.com/v1">
+                <input class="admin-input" id="admin-api-sales-endpoint" type="url" maxlength="600" placeholder="https://api.example.com/v1" data-admin-edit="api_sales" disabled>
                 <label class="notice-mini" for="admin-api-sales-secret">API açarı / giriş məlumatı</label>
-                <textarea class="admin-input" id="admin-api-sales-secret" maxlength="4000" rows="3" autocomplete="off" placeholder="Yeni API üçün açarı yazın; redaktədə boş saxlasanız əvvəlki qalacaq"></textarea>
+                <textarea class="admin-input" id="admin-api-sales-secret" maxlength="4000" rows="3" autocomplete="off" placeholder="Yeni API üçün açarı yazın; redaktədə boş saxlasanız əvvəlki qalacaq" data-admin-edit="api_sales" disabled></textarea>
                 <p class="notice-mini">API açarı yalnız alıcıya, alış tamamlandıqdan sonra göstərilir. Əvvəlki açar redaktə formasına qaytarılmır.</p>
                 <label class="notice-mini" for="admin-api-sales-price">Qiymət (AZN)</label>
-                <input class="admin-input" id="admin-api-sales-price" type="text" maxlength="16" inputmode="decimal" placeholder="Məsələn: 1.00 və ya 1,00">
+                <input class="admin-input" id="admin-api-sales-price" type="text" maxlength="16" inputmode="decimal" placeholder="Məsələn: 1.00 və ya 1,00" data-admin-edit="api_sales" disabled>
                 <div class="quick-actions">
-                    <button type="button" class="action-small" onclick="saveApiSalesProduct()">💾 API əlavə et / yadda saxla</button>
-                    <button type="button" class="action-small" onclick="toggleApiSalesProduct()">👁 Seçilmiş API-ni göstər/gizlət</button>
-                    <button type="button" class="action-small" onclick="deleteApiSalesProduct()">🗑 Seçilmiş API-ni sil</button>
+                    <button type="button" class="action-small" onclick="saveApiSalesProduct()" data-admin-edit="api_sales" disabled>💾 API əlavə et / yadda saxla</button>
+                    <button type="button" class="action-small" onclick="toggleApiSalesProduct()" data-admin-edit="api_sales" disabled>👁 Seçilmiş API-ni göstər/gizlət</button>
+                    <button type="button" class="action-small" onclick="deleteApiSalesProduct()" data-admin-edit="api_sales" disabled>🗑 Seçilmiş API-ni sil</button>
                 </div>
                 <p class="notice-mini">Alıcılar artıq aldıqları API məlumatını məhsul silindikdən sonra da öz hesablarında görə bilirlər.</p>
                 <div class="card" id="admin-api-promo-section" style="margin-top:14px">
                     <h4>📢 API Satışı — qrup bildirişləri</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="api_promos"></p>
                     <p class="notice-mini">API satışı aktiv olduqda qrupda hər 15 dəqiqədən bir API-lərin adları, açıqlamaları, qiymətləri və alış qaydası paylaşılır. API açarları və şəxsi məlumatlar göndərilmir.</p>
                     <label class="price-free-check" for="admin-api-promo-enabled">
-                        <input id="admin-api-promo-enabled" type="checkbox">
+                        <input id="admin-api-promo-enabled" type="checkbox" data-admin-edit="api_promos" disabled>
                         ✅ Hər 15 dəqiqədə avtomatik qrup paylaşımını aktivləşdir
                     </label>
                     <p id="admin-api-promo-status" class="notice-mini" role="status">Qrup bildirişinin vəziyyəti yoxlanır...</p>
                     <div class="quick-actions">
-                        <button type="button" class="action-small" onclick="saveApiSalesPromoSettings()">💾 Paylaşımı aç / bağla</button>
+                        <button type="button" class="action-small" onclick="saveApiSalesPromoSettings()" data-admin-edit="api_promos" disabled>💾 Paylaşımı aç / bağla</button>
                         <button type="button" class="action-small" onclick="previewApiSalesPromotion()">👁️ Qrup mesajına bax</button>
                     </div>
                     <pre id="admin-api-promo-preview" class="notice-mini" style="white-space:pre-wrap;overflow-wrap:anywhere" hidden></pre>
@@ -765,14 +802,15 @@
 
             <div class="card" id="admin-users-section">
                 <h4 style="margin:0 0 8px">⚙️ Admin idarəetməsi</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="users az_access"></p>
                 <p class="notice-mini">Yalnız təsdiqlənmiş bot adminləri üçün. +994 giriş icazələri serverdə yoxlanır.</p>
                 <div class="catalog-tools">
                     <input class="admin-input" type="text" id="admin-target-id" inputmode="numeric"
-                        placeholder="Telegram istifadəçi ID" aria-label="İstifadəçi ID-si">
+                        placeholder="Telegram istifadəçi ID" aria-label="İstifadəçi ID-si" data-admin-edit="az_access" disabled>
                 </div>
                 <div class="catalog-tools">
-                    <button class="action-small" onclick="adminAzPermission(true)">✅ +994 icazə ver</button>
-                    <button class="action-small" onclick="adminAzPermission(false)">🔒 İcazəni ləğv et</button>
+                    <button class="action-small" onclick="adminAzPermission(true)" data-admin-edit="az_access" disabled>✅ +994 icazə ver</button>
+                    <button class="action-small" onclick="adminAzPermission(false)" data-admin-edit="az_access" disabled>🔒 İcazəni ləğv et</button>
                 </div>
                 <p id="admin-result" class="notice-mini"></p>
                 <button class="action-small" onclick="fetchAdminUsers()">🔄 İstifadəçiləri yenilə</button>
@@ -781,6 +819,7 @@
                 <div id="admin-users-list" class="catalog-scroll" style="margin-top:12px"></div>
                 <section id="admin-price-section" class="card admin-price-panel" aria-labelledby="pricing-heading">
                     <h4 id="pricing-heading">💰 Ölkə və nömrə qiymətləri</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="prices"></p>
                     <p class="notice-mini">Qiymətlər AZN ilədir. “Pulsuz” = 0 AZN. Yalnız uğurlu ayrılmış nömrələr üçün balansdan çıxılır. Eyni +kodlu ölkələrdə qiymətlər fərqlidirsə, həmin range üçün ayrıca qiymət qoyun.</p>
                     <p id="admin-prices-status" class="notice-mini" role="status">Qiymətlər yüklənir...</p>
                     <div class="admin-price-section">
@@ -790,11 +829,11 @@
                         <label class="notice-mini" for="country-pricing-select">Ölkəni seç</label>
                         <select id="country-pricing-select" class="admin-input"></select>
                         <label class="notice-mini" for="country-pricing-amount">Nömrə qiyməti (AZN)</label>
-                        <input id="country-pricing-amount" class="admin-input" type="number" inputmode="decimal" min="0" max="10000" step="0.01" placeholder="Məs: 2.50">
-                        <label class="price-free-check"><input id="country-pricing-free" type="checkbox"> 🆓 Pulsuz</label>
+                        <input id="country-pricing-amount" class="admin-input" type="number" inputmode="decimal" min="0" max="10000" step="0.01" placeholder="Məs: 2.50" data-admin-edit="prices" disabled>
+                        <label class="price-free-check"><input id="country-pricing-free" type="checkbox" data-admin-edit="prices" disabled> 🆓 Pulsuz</label>
                         <div class="quick-actions">
-                            <button class="action-small" onclick="saveAdminCountryPrice()">💾 Qiyməti saxla</button>
-                            <button class="action-small" onclick="resetAdminCountryPrice()">↩️ Standart qayda</button>
+                            <button class="action-small" onclick="saveAdminCountryPrice()" data-admin-edit="prices" disabled>💾 Qiyməti saxla</button>
+                            <button class="action-small" onclick="resetAdminCountryPrice()" data-admin-edit="prices" disabled>↩️ Standart qayda</button>
                         </div>
                     </div>
                     <div class="admin-price-section">
@@ -803,96 +842,102 @@
                         <label class="notice-mini" for="range-pricing-id">API range kodu</label>
                         <input id="range-pricing-id" class="admin-input" inputmode="numeric" maxlength="10" placeholder="99450210">
                         <label class="notice-mini" for="range-pricing-amount">Range qiyməti (AZN)</label>
-                        <input id="range-pricing-amount" class="admin-input" type="number" inputmode="decimal" min="0" max="10000" step="0.01" placeholder="Məs: 5.00">
-                        <label class="price-free-check"><input id="range-pricing-free" type="checkbox"> 🆓 Pulsuz</label>
+                        <input id="range-pricing-amount" class="admin-input" type="number" inputmode="decimal" min="0" max="10000" step="0.01" placeholder="Məs: 5.00" data-admin-edit="prices" disabled>
+                        <label class="price-free-check"><input id="range-pricing-free" type="checkbox" data-admin-edit="prices" disabled> 🆓 Pulsuz</label>
                         <div class="quick-actions">
-                            <button class="action-small" onclick="saveAdminRangePrice()">💾 Range qiymətini saxla</button>
-                            <button class="action-small" onclick="resetAdminRangePrice()">🗑️ Xüsusi qiyməti sil</button>
+                            <button class="action-small" onclick="saveAdminRangePrice()" data-admin-edit="prices" disabled>💾 Range qiymətini saxla</button>
+                            <button class="action-small" onclick="resetAdminRangePrice()" data-admin-edit="prices" disabled>🗑️ Xüsusi qiyməti sil</button>
                         </div>
                         <div id="admin-range-prices-list" class="catalog-scroll"></div>
                     </div>
                     <div class="admin-price-section">
                         <h4>⚙️ Digər ölkələrin standart qiyməti</h4>
                         <label class="notice-mini" for="default-pricing-amount">AZN</label>
-                        <input id="default-pricing-amount" class="admin-input" type="number" inputmode="decimal" min="0" max="10000" step="0.01">
-                        <label class="price-free-check"><input id="default-pricing-free" type="checkbox"> 🆓 Pulsuz</label>
-                        <button class="action-small" onclick="saveAdminDefaultPrice()">💾 Standart qiyməti saxla</button>
+                        <input id="default-pricing-amount" class="admin-input" type="number" inputmode="decimal" min="0" max="10000" step="0.01" data-admin-edit="prices" disabled>
+                        <label class="price-free-check"><input id="default-pricing-free" type="checkbox" data-admin-edit="prices" disabled> 🆓 Pulsuz</label>
+                        <button class="action-small" onclick="saveAdminDefaultPrice()" data-admin-edit="prices" disabled>💾 Standart qiyməti saxla</button>
                     </div>
                 </section>
                 <div class="card" id="admin-wa-referral-section" style="margin-top:12px">
                     <h4 style="margin:0 0 8px">🎁 WhatsApp dəvət məhdudiyyəti</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="referrals"></p>
                     <p class="notice-mini">Aktiv olduqda yalnız WhatsApp nömrələri üçün 5 təsdiqlənmiş dəvət tələb olunur. Digər xidmətlər dəyişmir. Admin hesabları məhdudiyyətdən azaddır.</p>
                     <label class="price-free-check" for="admin-wa-referral-enabled">
-                        <input id="admin-wa-referral-enabled" type="checkbox">
+                        <input id="admin-wa-referral-enabled" type="checkbox" data-admin-edit="referrals" disabled>
                         🔐 WhatsApp üçün 5 dəvət məhdudiyyətini aktivləşdir
                     </label>
                     <p id="admin-wa-referral-status" class="notice-mini">Parametr yüklənir...</p>
-                    <button class="action-small" onclick="saveWhatsappReferralSettings()">💾 Dəvət parametrini saxla</button>
+                    <button class="action-small" onclick="saveWhatsappReferralSettings()" data-admin-edit="referrals" disabled>💾 Dəvət parametrini saxla</button>
                 </div>
                 <div class="card" style="margin-top:12px">
                     <h4 id="admin-system-section" style="margin:0 0 8px">⚙️ Sistem konfiqurasiyası</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="system"></p>
                     <div class="catalog-tools">
                         <label class="notice-mini" for="cfg-min-withdraw">Minimum çıxarış</label>
-                        <input class="admin-input" type="number" inputmode="numeric" min="1" max="100000" id="cfg-min-withdraw" placeholder="Minimum">
+                        <input class="admin-input" type="number" inputmode="numeric" min="1" max="100000" id="cfg-min-withdraw" placeholder="Minimum" data-admin-edit="system" disabled>
                         <label class="notice-mini" for="cfg-max-withdraw">Maksimum çıxarış</label>
-                        <input class="admin-input" type="number" inputmode="numeric" min="1" max="100000" id="cfg-max-withdraw" placeholder="Maksimum">
+                        <input class="admin-input" type="number" inputmode="numeric" min="1" max="100000" id="cfg-max-withdraw" placeholder="Maksimum" data-admin-edit="system" disabled>
                     </div>
                     <div class="quick-actions" id="cfg-payment-methods"></div>
-                    <label class="price-free-check"><input id="admin-az-visible" type="checkbox"> 🇦🇿 Azərbaycan bölməsini istifadəçilərə göstər</label>
-                    <button type="button" class="action-small" onclick="saveAzVisibility()">💾 Görünmə parametrini saxla</button>
-                    <button class="action-small" onclick="saveAdminSettings()">💾 Parametrləri saxla</button>
+                    <label class="price-free-check"><input id="admin-az-visible" type="checkbox" data-admin-edit="system" disabled> 🇦🇿 Azərbaycan bölməsini istifadəçilərə göstər</label>
+                    <button type="button" class="action-small" onclick="saveAzVisibility()" data-admin-edit="system" disabled>💾 Görünmə parametrini saxla</button>
+                    <button class="action-small" onclick="saveAdminSettings()" data-admin-edit="system" disabled>💾 Parametrləri saxla</button>
                 </div>
                 <div class="card" style="margin-top:12px">
                     <h4 id="admin-channels-section" style="margin:0 0 8px">🔗 Tələb olunan kanallar</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="channels"></p>
                     <div id="admin-channels-list" class="catalog-scroll"></div>
                     <div class="catalog-tools">
-                        <input id="admin-channel-link" class="admin-input" type="url" placeholder="https://t.me/kanal" aria-label="Telegram kanal keçidi">
-                        <input id="admin-channel-label" class="admin-input" type="text" maxlength="64" placeholder="Kanalın adı">
+                        <input id="admin-channel-link" class="admin-input" type="url" placeholder="https://t.me/kanal" aria-label="Telegram kanal keçidi" data-admin-edit="channels" disabled>
+                        <input id="admin-channel-label" class="admin-input" type="text" maxlength="64" placeholder="Kanalın adı" data-admin-edit="channels" disabled>
                     </div>
-                    <input id="admin-channel-chat-id" class="admin-input" type="text" inputmode="numeric" placeholder="Chat ID (özəl qruplar üçün)" aria-label="Kanalın Chat ID-si">
-                    <button class="action-small" onclick="adminAddChannel()" style="margin-top:8px">➕ Kanal əlavə et</button>
+                    <input id="admin-channel-chat-id" class="admin-input" type="text" inputmode="numeric" placeholder="Chat ID (özəl qruplar üçün)" aria-label="Kanalın Chat ID-si" data-admin-edit="channels" disabled>
+                    <button class="action-small" onclick="adminAddChannel()" style="margin-top:8px" data-admin-edit="channels" disabled>➕ Kanal əlavə et</button>
                 </div>
                 <div class="card" style="margin-top:12px">
                     <h4 style="margin:0 0 8px">✨ Pulsuz AI paylaşımları</h4>
+                    <p class="notice-mini admin-access-label" data-admin-access="ai_posts"></p>
                     <p class="notice-mini">Groq Free Tier (Llama) ilə hər 10 dəqiqədə və yeni xidmət görünəndə cəlbedici, məzəli qrup paylaşımları hazırlayın. AI yalnız ümumi sayları görür — şəxsi nömrə, SMS və OTP göndərilmir. Açar yoxdursa, hazır şablon işləyir.</p>
                     <label class="price-free-check" for="ai-post-enabled">
-                        <input id="ai-post-enabled" type="checkbox"> ✨ AI ilə avtomatik paylaşım
+                        <input id="ai-post-enabled" type="checkbox" data-admin-edit="ai_posts" disabled> ✨ AI ilə avtomatik paylaşım
                     </label>
                     <label for="ai-post-style" class="notice-mini">Paylaşım üslubu</label>
-                    <select id="ai-post-style" class="admin-input">
+                    <select id="ai-post-style" class="admin-input" data-admin-edit="ai_posts" disabled>
                         <option value="energetic">🔥 Enerjili və emojili</option>
                         <option value="professional">📊 Peşəkar</option>
                         <option value="minimal">✨ Minimal</option>
                     </select>
                     <p id="ai-post-status" class="notice-mini" role="status">AI vəziyyəti yüklənir...</p>
                     <div class="quick-actions">
-                        <button class="action-small" onclick="saveAiPostSettings()">💾 Saxla</button>
-                        <button class="action-small" onclick="previewAiPost()">👁️ Nümunəyə bax</button>
+                        <button class="action-small" onclick="saveAiPostSettings()" data-admin-edit="ai_posts" disabled>💾 Saxla</button>
+                        <button class="action-small" onclick="previewAiPost()" data-admin-edit="ai_posts" disabled>👁️ Nümunəyə bax</button>
                     </div>
                     <pre id="ai-post-preview" class="ai-post-preview" hidden aria-live="polite"></pre>
                     <p class="notice-mini">Real AI-ni aktivləşdirmək üçün Render → Environment hissəsinə <code>GROQ_API_KEY</code> əlavə edin. Nümunə heç kimə göndərilmir; real elan yalnız kataloq dəyişəndə göndərilir.</p>
                 </div>
                 <div class="card" style="margin-top:12px">
                     <h4 id="admin-news-section" style="margin:0 0 8px">🌍 Dünyadan maraqlı xəbərlər</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="world_news"></p>
                     <p class="notice-mini">Dünya xəbərləri AzadlıqRadiosunun Azərbaycan dilli RSS axınından və BBC/Guardian mənbələrindən götürülür. Seçdiyiniz dəqiqə aralığında ən çox 2 qısa Azərbaycan xülasəsi paylaşılır. Link göstərilmir; yalnız mənbənin adı yazılır. Tərcümə servisləri limitə düşsə də Azərbaycan dilli xəbərlər işləyir.</p>
                     <label class="price-free-check" for="world-news-enabled">
-                        <input id="world-news-enabled" type="checkbox"> 🌐 Qısa dünya xəbərlərini avtomatik paylaş
+                        <input id="world-news-enabled" type="checkbox" data-admin-edit="world_news" disabled> 🌐 Qısa dünya xəbərlərini avtomatik paylaş
                     </label>
                     <label class="notice-mini" for="world-news-interval">⏱️ Xəbər paylaşım aralığı (dəqiqə, 10–1440)</label>
-                    <input id="world-news-interval" type="number" min="10" max="1440" step="1" value="120" inputmode="numeric" style="width:100%;max-width:220px;margin:8px 0 12px;padding:12px;border-radius:10px">
+                    <input id="world-news-interval" type="number" min="10" max="1440" step="1" value="120" inputmode="numeric" style="width:100%;max-width:220px;margin:8px 0 12px;padding:12px;border-radius:10px" data-admin-edit="world_news" disabled>
                     <p id="world-news-status" class="notice-mini" role="status">Xəbər paylaşımının vəziyyəti yüklənir...</p>
                     <div class="quick-actions">
-                        <button class="action-small" onclick="saveWorldNewsSettings()">💾 Xəbər ayarlarını saxla</button>
-                        <button class="action-small" onclick="previewWorldNews()">👁️ Xəbər nümunəsi</button>
+                        <button class="action-small" onclick="saveWorldNewsSettings()" data-admin-edit="world_news" disabled>💾 Xəbər ayarlarını saxla</button>
+                        <button class="action-small" onclick="previewWorldNews()" data-admin-edit="world_news" disabled>👁️ Xəbər nümunəsi</button>
                     </div>
                     <pre id="world-news-preview" class="ai-post-preview" hidden aria-live="polite"></pre>
                     <p class="notice-mini">Nümunə baxışı heç kimə göndərilmir. Xəbər mənbələri əlçatan deyilsə, bot uydurma xəbər paylaşmır. Avtomatik xəbərlər yalnız konfiqurasiya edilmiş qrupa gedir.</p>
                 </div>
                 <div class="card" style="margin-top:12px">
                     <h4 id="admin-notice-section" style="margin:0 0 8px">📢 QRUPA BİLDİRİŞ</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="notifications"></p>
                     <p class="notice-mini">Yalnız konfiqurasiya edilmiş məlumat qrupuna. OTP, şəxsi nömrələr və şifrələri daxil etməyin. 90 saniyə limit var.</p>
-                    <textarea id="admin-group-notice" class="admin-input" rows="3" maxlength="600" placeholder="Qrup üçün yenilik və ya məlumat"></textarea>
-                    <button class="action-small" onclick="adminSendGroupNotice()">📨 Bildirişi göndər</button>
+                    <textarea id="admin-group-notice" class="admin-input" rows="3" maxlength="600" placeholder="Qrup üçün yenilik və ya məlumat" data-admin-edit="notifications" disabled></textarea>
+                    <button class="action-small" onclick="adminSendGroupNotice()" data-admin-edit="notifications" disabled>📨 Bildirişi göndər</button>
                 </div>
                 <div class="card" style="margin-top:12px">
                     <h4 id="admin-archive-section" style="margin:0 0 8px">📦 Number Archive — Yedəkləmə statusu</h4>
@@ -903,32 +948,35 @@
                 </div>
                 <div class="card" style="margin-top:12px">
                     <h4 id="admin-test-section" style="margin:0 0 8px">🧪 Təhlükəsiz test alətləri</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="tests"></p>
                     <p id="admin-test-status" class="notice-mini">WhatsApp bağlantısı və arxiv vəziyyəti yoxlanır...</p>
                     <div class="quick-actions">
                         <button class="action-small" onclick="loadAdminTools()">🔄 Statusu yenilə</button>
-                        <button class="action-small" onclick="adminWhatsAppTest()">📱 Razılıqlı test nömrəsinə WhatsApp testi</button>
+                        <button class="action-small" onclick="adminWhatsAppTest()" data-admin-edit="tests" disabled>📱 Razılıqlı test nömrəsinə WhatsApp testi</button>
                     </div>
                     <p class="notice-mini">WhatsApp testi yalnız Render-də əvvəlcədən təyin olunmuş test alıcısına bir sabit mesaj göndərir. Ən azı 5 dəqiqə interval var.</p>
                 </div>
                 <div class="card" id="admin-payment-card-section" style="margin-top:12px">
                     <h4>💳 Balans artırma üçün kart məlumatları</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="payment"></p>
                     <p class="notice-mini">İstifadəçilər bu kart nömrəsini Balans artır bölməsində görəcəklər. Çek yalnız admin təsdiqləyəndə balansa əlavə olunur.</p>
                     <label for="admin-topup-m10">m10 telefon nömrəsi</label>
-                    <input id="admin-topup-m10" class="admin-input" autocomplete="off" inputmode="tel" placeholder="+994501234567">
-                    <button type="button" class="action-small" onclick="saveTopupSettings('set_m10')">💾 m10 nömrəsini saxla</button>
+                    <input id="admin-topup-m10" class="admin-input" autocomplete="off" inputmode="tel" placeholder="+994501234567" data-admin-edit="payment" disabled>
+                    <button type="button" class="action-small" onclick="saveTopupSettings('set_m10')" data-admin-edit="payment" disabled>💾 m10 nömrəsini saxla</button>
                     <label for="admin-topup-contact">Admin Telegram ünvanı</label>
-                    <input id="admin-topup-contact" class="admin-input" autocomplete="off" placeholder="@username">
-                    <button type="button" class="action-small" onclick="saveTopupSettings('set_contact')">💾 Əlaqəni saxla</button>
+                    <input id="admin-topup-contact" class="admin-input" autocomplete="off" placeholder="@username" data-admin-edit="payment" disabled>
+                    <button type="button" class="action-small" onclick="saveTopupSettings('set_contact')" data-admin-edit="payment" disabled>💾 Əlaqəni saxla</button>
                     <p id="admin-topup-status" class="notice-mini" role="status"></p>
                 </div>
                 <div class="card" style="margin-top:12px">
                     <h4 id="admin-balance-section" style="margin:0 0 6px">💰 İstifadəçi balansını dəyiş</h4>
+                <p class="notice-mini admin-access-label" data-admin-access="balances"></p>
                     <p class="notice-mini">Yalnız qeydiyyatlı istifadəçinin ID-si və məbləğ (AZN).</p>
                     <div class="catalog-tools">
-                        <input id="admin-balance-id" class="admin-input" inputmode="numeric" placeholder="Telegram ID" aria-label="Balans istifadəçi ID">
-                        <input id="admin-balance-amount" class="admin-input" inputmode="decimal" placeholder="± AZN" aria-label="Balans dəyişiklik məbləği">
+                        <input id="admin-balance-id" class="admin-input" inputmode="numeric" placeholder="Telegram ID" aria-label="Balans istifadəçi ID" data-admin-edit="balances" disabled>
+                        <input id="admin-balance-amount" class="admin-input" inputmode="decimal" placeholder="± AZN" aria-label="Balans dəyişiklik məbləği" data-admin-edit="balances" disabled>
                     </div>
-                    <button class="action-small" onclick="adminBalanceChange()">💰 Balansı yenilə</button>
+                    <button class="action-small" onclick="adminBalanceChange()" data-admin-edit="balances" disabled>💰 Balansı yenilə</button>
                     <p id="admin-balance-result" class="notice-mini"></p>
                 </div>
             </div>
@@ -978,8 +1026,9 @@
         <span>Telegram hesabınızla təhlükəsiz panel</span>
         <span>© 2026 · Web Dashboard</span>
     </div>
+    <script src="locales.js?v=20261218-1"></script>
     <script src="web-login.js?v=20261113-manual-buy-topup"></script>
-    <script src="app.js?v=20261217-admin-roles"></script>
+    <script src="app.js?v=20261218-admin-language"></script>
     <script src="website-desktop.js?v=20261028-site-v1"></script>
     <script src="az-provider-diagnostics.js?v=20261023-operator-status"></script>
     <script src="world-provider-diagnostics.js?v=20261023-world-owner"></script>

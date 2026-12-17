@@ -6,6 +6,7 @@ on:
       - main.py
       - admin_roles.py
       - test_admin_roles.py
+      - test_admin_permissions_ui.cjs
       - whatsapp_referrals.py
       - test_whatsapp_referrals.py
       - number_choices.py
@@ -30,6 +31,9 @@ on:
       - test_world_news_feed.py
       - docs/index.html
       - docs/app.js
+      - docs/locales.js
+      - bot_languages.py
+      - test_miniapp_language.cjs
       - docs/whatsapp-referrals.css
       - test_whatsapp_referral_ui.cjs
       - docs/website-desktop.css
@@ -64,6 +68,7 @@ on:
       - main.py
       - admin_roles.py
       - test_admin_roles.py
+      - test_admin_permissions_ui.cjs
       - whatsapp_referrals.py
       - test_whatsapp_referrals.py
       - number_choices.py
@@ -88,6 +93,9 @@ on:
       - test_world_news_feed.py
       - docs/index.html
       - docs/app.js
+      - docs/locales.js
+      - bot_languages.py
+      - test_miniapp_language.cjs
       - docs/whatsapp-referrals.css
       - test_whatsapp_referral_ui.cjs
       - docs/website-desktop.css
@@ -134,6 +142,10 @@ jobs:
         run: python -m pip install httpx==0.28.1 "python-telegram-bot[webhooks]==22.8"
       - name: Confirm modern CSS stylesheet exists
         run: test -s docs/miniapp-modern.css
+      - name: Test granular admin permission UI
+        run: node test_admin_permissions_ui.cjs
+      - name: Test Mini App locale controls
+        run: node test_miniapp_language.cjs
       - name: Check JavaScript syntax
         run: node --check docs/app.js && node --check docs/website-desktop.js && node --check docs/web-login.js && node --check docs/az-provider-diagnostics.js && node --check docs/world-provider-diagnostics.js && node --check docs/world-provider-diagnostics.js
       - name: Test read-only Azerbaijan range diagnostics
