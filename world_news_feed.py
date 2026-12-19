@@ -29,7 +29,8 @@ MYMEMORY_ENDPOINT = "https://api.mymemory.translated.net/get"
 NEWS_INTERVAL = 10 * 60  # Default digest cadence.
 POLL_INTERVAL = 60  # Check every minute for a precise ten-minute cadence.
 MAX_AGE = 36 * 60 * 60
-MAX_FEED_BYTES = 220_000
+MAX_FEED_BYTES = 1_048_576  # Valid publisher RSS can be 250–600 KiB.
+MAX_FEED_ITEMS = 200
 STATE_FILE = "world_news_digest_state.json"
 MAX_SEEN_ITEMS = 3000
 SETTINGS_FILE = data_path("world_news_settings.json")
@@ -41,8 +42,31 @@ SOURCES = (
     ("Yeni Sabah Maraqlı", "https://yenisabah.az/rss/category/diger", ("yenisabah.az",)),
     ("Yeni Sabah Şou", "https://yenisabah.az/rss/category/sou", ("yenisabah.az",)),
     ("Ayna Maraqlı", "https://www.ayna.az/rss/category/maraqli", ("ayna.az",)),
+    ("Oxu.az", "https://oxu.az/feed", ("oxu.az",)),
+    ("Report", "https://report.az/rss/", ("report.az",)),
+    ("Trend", "https://az.trend.az/feeds/index.rss", ("trend.az",)),
 )
-AZ_SOURCES = frozenset(("AzadlıqRadiosu", "Yeni Sabah Maraqlı", "Yeni Sabah Şou", "Ayna Maraqlı"))
+# Broad RSS streams must be narrowed to world news, science and culture.
+# The paths below were checked against the providers' live RSS links.
+WORLD_PATHS = {
+    "Oxu.az": frozenset(("dunya", "maraqli", "digar", "medeniyyet")),
+    "Report": frozenset(("diger-olkeler", "region-xeberleri", "elm-ve-tehsil-xeberleri", "ikt", "ekologiya")),
+    "Trend": frozenset(("other",)),
+}
+WORLD_CATEGORIES = {"Trend": frozenset(("Dünya xəbərləri", "Maraqlı", "Elm və texnologiya"))}
+_provider_retry_at = {}
+
+
+def _provider_available(provider):
+    return time.monotonic() >= _provider_retry_at.get(provider, 0)
+
+
+def _pause_provider(provider, status=None, *, quota=False):
+    """Do not repeatedly call an exhausted or unavailable service."""
+    delay = 6 * 3600 if quota else 3600 if status in (401, 403, 429) else 5 * 60
+    _provider_retry_at[provider] = time.monotonic() + delay
+
+AZ_SOURCES = frozenset(("AzadlıqRadiosu", "Yeni Sabah Maraqlı", "Yeni Sabah Şou", "Ayna Maraqlı", "Oxu.az", "Report", "Trend"))
 POSITIVE_TERMS = ("science", "space", "technology", "robot", "discovery", "discover",
                   "research", "innovation", "animal", "wildlife", "planet",
                   "moon", "ocean", "archaeolog", "culture", "art", "unusual",
@@ -127,12 +151,18 @@ def parse_rss(content, source, allowed, now=None):
     except ET.ParseError:
         return []
     found = []
-    for item in root.findall(".//item")[:60]:
+    for item in root.findall(".//item")[:MAX_FEED_ITEMS]:
         title = _headline(item.findtext("title"))
         link = _safe_link(item.findtext("link") or "", allowed)
         stamp = item.findtext("pubDate") or ""
         if not title or not link:
             continue
+        if source in WORLD_PATHS:
+            segment = urlsplit(link).path.strip("/").split("/", 1)[0]
+            categories = {str(category.text or "").strip() for category in item.findall("category")}
+            if (segment not in WORLD_PATHS[source]
+                    and not (categories & WORLD_CATEGORIES.get(source, frozenset()))):
+                continue
         try:
             dt = parsedate_to_datetime(stamp)
             if dt.tzinfo is None:
@@ -166,9 +196,24 @@ async def fetch_recent_news(client=None, now=None):
 
     async def load(session, source, url, allowed):
         try:
-            response = await session.get(url, follow_redirects=True)
-            response.raise_for_status()
-            return parse_rss(response.content, source, allowed, now)
+            if client is None:
+                # Enforce the size cap on decoded bytes while downloading.
+                # A large or malformed feed must not consume arbitrary memory.
+                chunks = bytearray()
+                async with session.stream("GET", url, follow_redirects=True) as response:
+                    response.raise_for_status()
+                    async for chunk in response.aiter_bytes():
+                        if len(chunks) + len(chunk) > MAX_FEED_BYTES:
+                            print("[world-news] rss_oversize=" + source, flush=True)
+                            return []
+                        chunks.extend(chunk)
+                payload = bytes(chunks)
+            else:
+                # Explicit client injection is retained for offline tests.
+                response = await session.get(url, follow_redirects=True)
+                response.raise_for_status()
+                payload = response.content
+            return parse_rss(payload, source, allowed, now)
         except (httpx.HTTPError, ValueError, AttributeError):
             return []
 
@@ -185,8 +230,14 @@ async def fetch_recent_news(client=None, now=None):
         for item in news:
             dedup.setdefault(item["id"], item)
     # Prefer interesting, non-tragic stories, then favor fresher publication.
-    return sorted(dedup.values(), key=lambda it: (it["score"], it["timestamp"]),
-                  reverse=True)
+    result = sorted(dedup.values(), key=lambda it: (it["score"], it["timestamp"]),
+                    reverse=True)
+    if client is None:
+        native_count = sum(item["language"] == "az" and item["score"] >= 0
+                           for item in result)
+        print(f"[world-news] rss_candidates={len(result)} native_eligible={native_count}",
+              flush=True)
+    return result
 
 
 def normalized_news_title(title):
@@ -233,8 +284,10 @@ def choose_headlines(candidates, seen_ids, limit=2, seen_titles=()):
         and item["score"] >= 0
         and not repeated_news_title(item.get("title", ""), seen_titles)
     ]
-    local = [item for item in available if item.get("language") == "az"]
-    pool = local if local else available
+    # Do not let one unusable native headline starve valid alternatives.
+    local = [item for item in available if item.get("language") == "az"
+             and _native_az_summary(item)]
+    pool = local if local else [item for item in available if item.get("language") != "az"]
     selected = []
     chosen_titles = set(seen_titles)
     # Prevent selecting the same story twice from different feeds in one post.
@@ -267,7 +320,10 @@ def _native_az_summary(story):
         first = re.split(r"(?<=[.!?])\s+", description, maxsplit=1)[0].strip()
         if 25 <= len(first) <= 135 and first.casefold() not in candidate.casefold():
             candidate += " " + first.rstrip(" .!?") + "."
-    return _az_summary(candidate, title + ". " + description)
+    # RSS descriptions can contain links or partially truncated numbers.
+    # The validated, publisher-supplied title remains a reliable fallback.
+    return (_az_summary(candidate, title + ". " + description)
+            or _az_summary(title.rstrip(" .!?") + ".", title))
 
 
 def _az_summary(candidate, original):
@@ -319,6 +375,8 @@ def compose_news_digest(stories, translations=None):
 
 async def _mymemory_summary(story, client=None):
     """Keyless free EN→AZ translation of the condensed RSS excerpt."""
+    if not _provider_available("mymemory"):
+        return None
     excerpt = _source_excerpt(story)
     excerpt = excerpt.encode("utf-8")[:440].decode("utf-8", errors="ignore")
     if len(excerpt) < 15:
@@ -336,6 +394,11 @@ async def _mymemory_summary(story, client=None):
         response.raise_for_status()
         data = response.json()
         if str(data.get("responseStatus")) != "200":
+            try:
+                status = int(data.get("responseStatus") or 0)
+            except (ValueError, TypeError):
+                status = None
+            _pause_provider("mymemory", status, quota=bool(data.get("quotaFinished")))
             print("[world-news] mymemory_status=" + str(data.get("responseStatus"))
                   + " quota=" + str(bool(data.get("quotaFinished"))), flush=True)
             return None
@@ -345,9 +408,9 @@ async def _mymemory_summary(story, client=None):
             print("[world-news] mymemory_unusable_translation", flush=True)
         return output
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-        print("[world-news] mymemory_http=" +
-              str(exc.response.status_code if isinstance(exc, httpx.HTTPStatusError)
-                  else type(exc).__name__), flush=True)
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        _pause_provider("mymemory", status)
+        print("[world-news] mymemory_http=" + str(status or type(exc).__name__), flush=True)
         return None
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         print("[world-news] mymemory_parse=" + type(exc).__name__, flush=True)
@@ -374,7 +437,7 @@ async def translate_headlines(stories, client=None, fallback_client=None,
         return translated
     originals = [_source_excerpt(item) for item in foreign]
     token = os.environ.get("GROQ_API_KEY", "").strip()
-    if token:
+    if token and _provider_available("groq"):
         from free_ai_posts import GROQ_ENDPOINT, GROQ_MODEL
         payload = {
             "model": GROQ_MODEL, "temperature": 0.1, "max_tokens": 450,
@@ -410,7 +473,9 @@ async def translate_headlines(stories, client=None, fallback_client=None,
                         translated[story["id"]] = checked
         except (httpx.HTTPError, ValueError, KeyError, TypeError,
                 IndexError, AttributeError) as exc:
-            print("[world-news] groq_unavailable=" + type(exc).__name__, flush=True)
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            _pause_provider("groq", status)
+            print("[world-news] groq_unavailable=" + str(status or type(exc).__name__), flush=True)
 
     if allow_fallback:
         for story in foreign[:2]:

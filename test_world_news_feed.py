@@ -165,6 +165,33 @@ class NewsParsingTests(unittest.TestCase):
         self.assertIn("Mənbə: AzadlıqRadiosu", rendered)
         self.assertNotIn("https://", rendered)
 
+    def test_large_valid_native_rss_is_accepted_without_translation(self):
+        # Actual publisher feeds are commonly larger than the previous 220 KB cap.
+        item = make_item("Alimlər yeni kosmik tədqiqat layihəsini təqdim ediblər",
+                         "https://yenisabah.az/kosmik-layihe", NOW - 100)
+        payload = feed([item]) + b" " * 600_000
+        parsed = news.parse_rss(payload, "Yeni Sabah Maraqlı", ("yenisabah.az",), NOW)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["language"], "az")
+        self.assertIsNotNone(news._native_az_summary(parsed[0]))
+
+    def test_broad_sources_only_select_relevant_categories(self):
+        payload = feed([
+            make_item("Dünyada yeni texnologiya layihəsi təqdim olunub",
+                      "https://oxu.az/dunya/texnologiya", NOW - 100),
+            make_item("Bakıda yeni infrastruktur layihəsi təqdim olunub",
+                      "https://oxu.az/cemiyyet/yeni-layihe", NOW - 100),
+        ])
+        parsed = news.parse_rss(payload, "Oxu.az", ("oxu.az",), NOW)
+        self.assertEqual(len(parsed), 1)
+        self.assertIn("/dunya/", parsed[0]["url"])
+        self.assertEqual(parsed[0]["language"], "az")
+
+    def test_unusable_native_title_does_not_block_valid_candidates(self):
+        native = {"id": "bad", "language": "az", "title": "Wrong language headline", "score": 30}
+        usable = {"id": "good", "language": "az", "title": "Alimlər yeni tədqiqat layihəsini təqdim ediblər", "score": 25}
+        self.assertEqual(news.choose_headlines([native, usable], set(), limit=1)[0]["id"], "good")
+
     def test_settings_default_validate_and_preserve(self):
         with tempfile.TemporaryDirectory() as root:
             with patch.object(news, "SETTINGS_FILE", str(Path(root) / "settings.json")):
@@ -397,6 +424,34 @@ class NewsPublishingTests(unittest.IsolatedAsyncioTestCase):
             client=newer, now=NOW + 8000,
             translate=lambda stories: async_az_translation(stories)), "nothing_new")
         self.assertEqual(len(bot.messages), 1)
+
+    async def test_quota_backoff_and_native_news_survive_provider_failure(self):
+        english = {"id":"en-1", "title":"Scientists create new space robot"}
+        native = {"id":"az-1", "language":"az",
+                  "title":"Alimlər yeni kosmik robotu təqdim ediblər"}
+        backend = FakeMemoryClient("Rate limit", code=429)
+        with patch.dict(os.environ, {"GROQ_API_KEY": ""}), patch.object(news, "_provider_retry_at", {}):
+            result = await news.translate_headlines([english], fallback_client=backend)
+            self.assertFalse(result)
+            result = await news.translate_headlines([english, native], fallback_client=backend)
+            self.assertEqual(len(backend.calls), 1, "Do not retry rate-limited provider")
+            self.assertIn(native["id"], result)
+            self.assertNotIn(english["id"], result)
+
+    async def test_publish_native_news_without_ai_or_memory(self):
+        bot = FakeBot()
+        await news.publish_world_news(bot=bot, group_id="-10012345", state_file=self.path,
+                                      client=self.client_for(), now=NOW)
+        path = next(source[1] for source in news.SOURCES if source[0] == "Oxu.az")
+        payload = feed([make_item("Dünyada yeni kosmik texnologiya təqdim olunub",
+                                 "https://oxu.az/dunya/yeni-texnologiya", NOW+7100)])
+        with patch.dict(os.environ, {"GROQ_API_KEY":"test-key"}), patch.object(news, "_provider_retry_at", {"groq":float("inf"), "mymemory":float("inf")}):
+            result = await news.publish_world_news(bot=bot, group_id="-10012345",
+                state_file=self.path, client=FakeRssClient({path:payload}), now=NOW+7200)
+        self.assertEqual(result, "sent")
+        self.assertEqual(len(bot.messages), 1)
+        self.assertIn("Mənbə: Oxu.az", bot.messages[0]["text"])
+        self.assertNotIn("https://", bot.messages[0]["text"])
 
     async def test_bad_free_translation_is_skipped(self):
         story = {"id": "x", "title": "Scientists create a new space robot",
