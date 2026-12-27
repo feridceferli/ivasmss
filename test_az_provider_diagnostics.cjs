@@ -9,7 +9,7 @@ const js = fs.readFileSync("docs/az-provider-diagnostics.js", "utf8");
 const html = fs.readFileSync("docs/index.html", "utf8");
 assert.ok(html.includes('id="az-provider-refresh"'));
 assert.ok(html.includes('id="az-provider-diagnostics"'));
-assert.ok(html.includes('src="az-provider-diagnostics.js?v=20261023-operator-status"'));
+assert.ok(html.includes('src="az-provider-diagnostics.js?v=20261227-selfhost"'));
 assert.equal(/\bsuccess-otp\b|\bgetnum\b|\bget-number\b/.test(js), false,
     "Read-only diagnostic must never call number allocation or SMS/OTP APIs");
 assert.equal(/\b(localStorage|sessionStorage)\b/.test(js), false,

@@ -308,10 +308,12 @@ class UserProfileBackup:
             raise ValueError("Private backup must be an object")
         return data, item["sha"]
 
-    async def restore(self, client):
+    async def restore(self, client, *, require_existing=False):
         async with self._lock:
             url, branch, headers = await self._remote(client)
             data, _ = await self._read_remote(client, url, branch, headers)
+            if require_existing and (data is None or not self._validate("users", data.get("users", {}))):
+                raise RuntimeError("Existing private user backup is required")
             if data is not None:
                 await asyncio.to_thread(self._merge_restore, data)
             self.ready = True

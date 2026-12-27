@@ -2,7 +2,6 @@
    Telegram Mini Apps keep using cryptographically validated initData. */
 (() => {
     const isTelegramMiniApp = Boolean(window.Telegram?.WebApp?.initData);
-    const sameSite = window.location.origin === "https://ivasmss.onrender.com";
     const $ = (id) => document.getElementById(id);
     let pollTimer = null;
     let challenge = null;
@@ -148,10 +147,6 @@
     window.websiteAuth = {
         async ensureAuthenticated() {
             if (isTelegramMiniApp) return true;
-            if (!sameSite) {
-                window.location.replace("https://ivasmss.onrender.com/");
-                return false;
-            }
             try {
                 const res = await fetch("/api/web-auth/me", {
                     credentials: "same-origin", cache: "no-store"
@@ -167,7 +162,7 @@
             return false;
         },
         requireLogin() {
-            if (!isTelegramMiniApp && sameSite) showOverlay();
+            if (!isTelegramMiniApp) showOverlay();
         }
     };
 })();

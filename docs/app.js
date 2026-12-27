@@ -5,7 +5,7 @@
 const tg = window.Telegram?.WebApp || { initData: "", expand() {} };
 tg.expand();
 
-const API_BASE = "https://ivasmss.onrender.com";
+const API_BASE = ""; // same-origin backend
 const TABS = ["services", "countries", "azerbaijan", "active", "history", "api-sales", "leaderboard", "profile", "topup", "guide", "admin"];
 const state = {
     activeTab: "services",

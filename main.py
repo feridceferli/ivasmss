@@ -5193,7 +5193,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await update.effective_message.reply_text(
             "🔐 *Sayta Telegram hesabını bağlamaq*\n\n"
-            "ivasmss.onrender.com saytında hesabınıza girişə icazə vermək istəyirsiniz? "
+            "AZE SMS PANEL saytında hesabınıza girişə icazə vermək istəyirsiniz? "
             "Bu istəyi siz başlamamısınızsa, təsdiqləməyin.",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup([[
@@ -6026,7 +6026,7 @@ async def website_login_callback(update: Update, context: ContextTypes.DEFAULT_T
         return
     await query.edit_message_text(
         "✅ Telegram hesabınız təsdiqləndi!\n\n"
-        "Brauzerdə açıq olan ivasmss.onrender.com səhifəsinə qayıdın. "
+        "Brauzerdə açıq olan AZE SMS PANEL səhifəsinə qayıdın. "
         "Giriş avtomatik tamamlanacaq."
     )
 
@@ -7244,9 +7244,14 @@ async def post_init(application):
     import httpx as _backup_httpx
     try:
         async with _backup_httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
-            await user_backup.restore(client)
+            await user_backup.restore(
+                client, require_existing=os.environ.get("REQUIRE_BACKUP_RESTORE") == "1")
+        if os.environ.get("REQUIRE_BACKUP_RESTORE") == "1" and not load_data(USER_DATA_FILE):
+            raise RuntimeError("Existing user backup is empty or missing")
     except Exception as exc:
         print(f"[user-backup] Initial restore unavailable: {type(exc).__name__}", flush=True)
+        if os.environ.get("REQUIRE_BACKUP_RESTORE") == "1":
+            raise RuntimeError("Private backup restore required before local cutover") from None
     # Recover an ongoing three-minute allocation if the instance was replaced.
     restored_count = _restore_active_leases()
     if user_backup.ready:
@@ -7421,23 +7426,23 @@ async def run_combined_server():
     await app.initialize()
     server["bot_username"] = (await app.bot.get_me()).username
     await app.start()
-    # Open Mini App from the persistent Telegram chat menu for every user.
-    if WEBAPP_URL.startswith("https://"):
-        try:
-            await app.bot.set_chat_menu_button(
-                menu_button=MenuButtonWebApp(
-                    text="🚀 Mini App", web_app=WebAppInfo(url=WEBAPP_URL)
-                )
-            )
-            print("[miniapp] Global chat menu opens Mini App", flush=True)
-        except TelegramError as exc:
-            print(f"[miniapp] Could not configure chat menu: {type(exc).__name__}", flush=True)
     await post_init(app)
     polling_started = False
     try:
         await runner.setup()
         port = int(os.environ.get("PORT", "8080"))
-        await web.TCPSite(runner, "0.0.0.0", port).start()
+        await web.TCPSite(runner, os.environ.get("BIND_HOST", "0.0.0.0"), port).start()
+        # Open Mini App from the persistent Telegram chat menu for every user.
+        if WEBAPP_URL.startswith("https://"):
+            try:
+                await app.bot.set_chat_menu_button(
+                    menu_button=MenuButtonWebApp(
+                        text="🚀 Mini App", web_app=WebAppInfo(url=WEBAPP_URL)
+                    )
+                )
+                print("[miniapp] Global chat menu opens Mini App", flush=True)
+            except TelegramError as exc:
+                print(f"[miniapp] Could not configure chat menu: {type(exc).__name__}", flush=True)
         if webhook_url:
             await app.bot.set_webhook(
                 url=webhook_url,

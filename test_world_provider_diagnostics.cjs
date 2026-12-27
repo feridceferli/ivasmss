@@ -10,7 +10,7 @@ assert.ok(html.includes('id="world-diagnostic-refresh"'));
 assert.ok(html.includes('id="world-diagnostic-summary"'));
 assert.ok(html.includes('id="world-diagnostic-list"'));
 assert.ok(html.includes('id="world-diagnostic-detail"'));
-assert.ok(html.includes('src="world-provider-diagnostics.js?v=20261023-world-owner"'));
+assert.ok(html.includes('src="world-provider-diagnostics.js?v=20261227-selfhost"'));
 assert.ok(!/\b(success-otp|getnum|get-number|create_test)\b/.test(js));
 assert.ok(!/\b(localStorage|sessionStorage)\b/.test(js));
 assert.ok(!js.includes(".innerHTML"));

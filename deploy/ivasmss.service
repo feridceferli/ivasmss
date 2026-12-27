@@ -1,0 +1,17 @@
+[Unit]
+Description=AZE SMS PANEL bot and local HTTPS tunnel
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ivasmss
+EnvironmentFile=%h/.config/ivasmss/server.env
+ExecStart=%h/ivasmss/venv/bin/python -u %h/ivasmss/deploy/run_self_host.py
+Restart=always
+RestartSec=15
+TimeoutStopSec=45
+KillMode=mixed
+UMask=0077
+
+[Install]
+WantedBy=default.target

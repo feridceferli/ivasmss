@@ -8,7 +8,7 @@
 (function () {
     "use strict";
 
-    const API = "https://ivasmss.onrender.com";
+    const API = ""; // same-origin backend
     const PAGE_SIZE = 25;
     const state = {
         countries: [],

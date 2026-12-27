@@ -9,7 +9,7 @@
 */
 (function () {
     "use strict";
-    const API_URL = "https://ivasmss.onrender.com";
+    const API_URL = ""; // same-origin backend
     const OPERATORS = [
         ["Bakcell", ["99455", "99499"]],
         ["Azercell", ["99450", "99451", "99410"]],
