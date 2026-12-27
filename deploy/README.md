@@ -45,3 +45,17 @@ CLOUDFLARED_EDGE_IP_VERSION to 6 or auto in the private server.env. The bot
 waits until cloudflared reports a registered connection, not merely a URL.
 If connectivity still fails, run cloudflared tunnel diag and verify outbound
 TCP/UDP port 7844 to both Cloudflare tunnel regions. Do not disable your firewall.
+
+## Quick Tunnel rate limits
+
+If cloudflared reports provisioning status 429, stop the service to avoid
+repeated provisioning requests. Wait at least 30 minutes before trying again;
+the actual provider cooldown is not guaranteed. The Debian 13 service now
+backs off from 5 minutes up to 1 hour on consecutive failures. After updating
+the repository, reinstall the service file and reload systemd:
+
+    cp deploy/ivasmss.service ~/.config/systemd/user/
+    systemctl --user daemon-reload
+
+Quick Tunnel is for testing and is not a production SLA. For production use a
+stable public HTTPS endpoint instead of repeatedly requesting ephemeral URLs.
