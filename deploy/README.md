@@ -59,3 +59,50 @@ the repository, reinstall the service file and reload systemd:
 
 Quick Tunnel is for testing and is not a production SLA. For production use a
 stable public HTTPS endpoint instead of repeatedly requesting ephemeral URLs.
+
+## Automatic updates on this Debian server
+
+Install once as the normal Debian bot user (no sudo). Fetch without modifying the
+running checkout, then run the installer from the fetched Debian branch:
+
+```sh
+cd ~/ivasmss
+git fetch origin
+git show origin/self-host-debian:deploy/install-autoupdate.sh > ~/sms-update.sh
+bash ~/sms-update.sh
+```
+
+The user systemd timer `ivasmss-autoupdate.timer` checks the
+`self-host-debian` branch approximately every five minutes and after reboot
+when the user's linger setting is enabled. Keep the production bot changes on
+this branch (or review and merge upstream changes into it). Do not automatically
+replace it with main, since self-hosting and private backup/restore protections
+are specific to this branch.
+
+An update is applied only when its commit is a fast-forward and there are no
+local tracked edits. It stages and checks Python source before stopping the
+existing bot, checks the supervisor configuration through the existing systemd
+EnvironmentFile, and prepares a new Python environment only when requirements
+change. It backs up the external `~/ivasmss-data` directory after stopping the
+bot gracefully, starts exactly the same user service, and checks
+`127.0.0.1:8080/health`. If the new version fails health checks, the old code
+and Python environment are restored and the original service is started.
+The seven most recent successful pre-update data backups are kept in
+`~/.local/state/ivasmss-autoupdate/backups`, accessible only to the Debian user.
+A failed revision is skipped until another commit is published. Data is never
+automatically overwritten from an old backup, since new transactions could be
+lost. The existing `server.env`, systemd service and Cloudflare tunnel are
+unchanged, and a manually stopped bot is not restarted by the updater.
+
+Check:
+
+```sh
+systemctl --user is-active ivasmss-autoupdate.timer
+journalctl --user -u ivasmss-autoupdate.service -n 30 --no-pager
+```
+
+Disable future automatic update checks (does not stop the bot):
+
+```sh
+systemctl --user disable --now ivasmss-autoupdate.timer
+```
