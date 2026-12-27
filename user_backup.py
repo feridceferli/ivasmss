@@ -273,7 +273,7 @@ class UserProfileBackup:
         token = os.environ.get("NUMBER_ARCHIVE_GITHUB_TOKEN", "").strip()
         repo = os.environ.get("NUMBER_ARCHIVE_GITHUB_REPO", "").strip()
         branch = os.environ.get("NUMBER_ARCHIVE_GITHUB_BRANCH", "").strip()
-        path = os.environ.get("USER_BACKUP_GITHUB_PATH", "user_profiles.json").strip()
+        path = os.environ.get("USER_BACKUP_GITHUB_PATH", "").strip() or "user_profiles.json"
         if not token or not repo:
             raise RuntimeError("Private archive token or repository missing")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
@@ -308,16 +308,58 @@ class UserProfileBackup:
             raise ValueError("Private backup must be an object")
         return data, item["sha"]
 
+    @staticmethod
+    def _safe_restore_error(exc):
+        # Avoid printing response bodies, tokens, local file contents or URLs.
+        if isinstance(exc, httpx.HTTPStatusError):
+            return f"GitHub HTTP {exc.response.status_code}"
+        if isinstance(exc, json.JSONDecodeError):
+            return "Backup JSON could not be decoded"
+        safe_messages = {
+            "Private archive token or repository missing",
+            "Invalid private archive repository",
+            "Invalid private user backup path",
+            "Backup repository must remain private",
+            "Private backup is invalid or too large",
+            "Unsupported GitHub backup encoding",
+            "Private backup must be an object",
+            "Existing private user backup is required",
+            "Unknown private backup version",
+            "Invalid private settings snapshot",
+            "Invalid private settings backup format",
+            "Private settings record exceeds safe backup size",
+            "Invalid local user backup data",
+            "Invalid private backup format",
+            "Invalid local history",
+            "Local user backup data cannot be read safely",
+            "Local private settings cannot be read safely",
+            "History cannot be read safely",
+        }
+        if isinstance(exc, (ValueError, RuntimeError)) and str(exc) in safe_messages:
+            return str(exc)
+        return type(exc).__name__
+
     async def restore(self, client, *, require_existing=False):
         async with self._lock:
-            url, branch, headers = await self._remote(client)
-            data, _ = await self._read_remote(client, url, branch, headers)
-            if require_existing and (data is None or not self._validate("users", data.get("users", {}))):
-                raise RuntimeError("Existing private user backup is required")
-            if data is not None:
-                await asyncio.to_thread(self._merge_restore, data)
-            self.ready = True
-            self.status = "✅ İstifadəçi məlumatları bərpa edildi." if data is not None else "✅ Yeni özəl istifadəçi arxivi hazırdır."
+            stage = "configuration"
+            try:
+                url, branch, headers = await self._remote(client)
+                stage = "download"
+                data, _ = await self._read_remote(client, url, branch, headers)
+                stage = "validation"
+                if require_existing and (data is None or not self._validate("users", data.get("users", {}))):
+                    raise RuntimeError("Existing private user backup is required")
+                stage = "local restore"
+                if data is not None:
+                    await asyncio.to_thread(self._merge_restore, data)
+                self.ready = True
+                self.status = "✅ İstifadəçi məlumatları bərpa edildi." if data is not None else "✅ Yeni özəl istifadəçi arxivi hazırdır."
+                if require_existing:
+                    print("[user-backup] Existing private backup restored successfully", flush=True)
+            except Exception as exc:
+                if require_existing:
+                    print(f"[user-backup] Restore failed ({stage}): {self._safe_restore_error(exc)}", flush=True)
+                raise
 
     async def sync_once(self, client):
         async with self._lock:

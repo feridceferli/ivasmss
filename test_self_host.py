@@ -76,6 +76,28 @@ class SelfHostTests(unittest.TestCase):
 
 
 class MigrationBackupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_blank_backup_path_defaults_to_existing_archive(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {
+            "NUMBER_ARCHIVE_GITHUB_REPO": "example/private-test",
+            "NUMBER_ARCHIVE_GITHUB_TOKEN": "offline-test",
+            "USER_BACKUP_GITHUB_PATH": "",
+        }):
+            root = Path(folder)
+            backup = UserProfileBackup(root / "users.json", root / "stats.json")
+            gh = FakeGitHub()
+            gh.stored = b'{"version":1,"users":{"123":{"balance":1}},"stats":{}}'
+            await backup.restore(gh, require_existing=True)
+            self.assertTrue(backup.ready)
+            self.assertTrue((root / "users.json").exists())
+
+    def test_restore_error_hides_unknown_sensitive_message(self):
+        self.assertEqual(
+            UserProfileBackup._safe_restore_error(ValueError("private value")),
+            "ValueError")
+        self.assertEqual(
+            UserProfileBackup._safe_restore_error(ValueError("Invalid private user backup path")),
+            "Invalid private user backup path")
+
     async def test_empty_remote_does_not_enable_backup(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {
             "NUMBER_ARCHIVE_GITHUB_REPO": "example/private-test",
