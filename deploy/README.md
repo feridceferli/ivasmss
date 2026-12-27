@@ -36,3 +36,12 @@ The service uses Telegram polling and binds its web server only to 127.0.0.1.
 A real Telegram user must open /start to receive the new URL; existing buttons
 from previous Quick Tunnels are invalid. Close your systemd log viewer with
 Ctrl+C (this does not stop the service). Stop with systemctl --user stop ivasmss.
+
+## Connectivity troubleshooting
+
+Quick Tunnel uses IPv4 by default to avoid IPv6 connectivity/pre-check
+failures seen on some home networks. To use IPv6 or automatic selection, set
+CLOUDFLARED_EDGE_IP_VERSION to 6 or auto in the private server.env. The bot
+waits until cloudflared reports a registered connection, not merely a URL.
+If connectivity still fails, run cloudflared tunnel diag and verify outbound
+TCP/UDP port 7844 to both Cloudflare tunnel regions. Do not disable your firewall.

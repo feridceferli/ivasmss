@@ -35,6 +35,11 @@ def configuration():
     if not 1024 <= port <= 65535:
         raise ValueError("PORT must be between 1024 and 65535")
     env["PORT"] = str(port)
+    # IPv4 avoids false/real IPv6 connectivity failures on some home networks.
+    edge_ip_version = env.get("CLOUDFLARED_EDGE_IP_VERSION", "4").strip() or "4"
+    if edge_ip_version not in ("4", "6", "auto"):
+        raise ValueError("CLOUDFLARED_EDGE_IP_VERSION must be 4, 6 or auto")
+    env["CLOUDFLARED_EDGE_IP_VERSION"] = edge_ip_version
     env["BIND_HOST"] = "127.0.0.1"
     env["REQUIRE_BACKUP_RESTORE"] = "1"
     # Polling does not require Telegram's webhook to follow each tunnel URL.
@@ -52,12 +57,14 @@ def configuration():
     return env, url
 
 
-def read_tunnel(process, urls):
+def read_tunnel(process, urls, registered):
     assert process.stdout is not None
     for line in process.stdout:
         match = QUICK_URL.search(line)
         if match:
             urls.put(match.group(0))
+        if "Registered tunnel connection" in line:
+            registered.set()
         # Do not print private environment settings or credentials.
         print("[cloudflared] " + line.rstrip(), flush=True)
 
@@ -80,20 +87,26 @@ def run(env, url):
             # Give the tunnel only non-secret process environment.
             safe_env = {k: v for k, v in env.items() if k in ("PATH", "HOME", "LANG", "LC_ALL", "TZ")}
             tunnel = subprocess.Popen(
-                ["cloudflared", "tunnel", "--url", "http://127.0.0.1:" + env["PORT"]],
+                ["cloudflared", "tunnel", "--edge-ip-version", env["CLOUDFLARED_EDGE_IP_VERSION"],
+                 "--url", "http://127.0.0.1:" + env["PORT"]],
                 env=safe_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, errors="replace", bufsize=1)
             urls = queue.Queue()
-            threading.Thread(target=read_tunnel, args=(tunnel, urls), daemon=True).start()
-            deadline = time.monotonic() + 90
+            registered = threading.Event()
+            threading.Thread(target=read_tunnel, args=(tunnel, urls, registered), daemon=True).start()
+            deadline = time.monotonic() + 120
             while not stop.is_set() and tunnel.poll() is None and time.monotonic() < deadline:
-                try:
-                    url = urls.get(timeout=1)
+                if not url:
+                    try:
+                        url = urls.get(timeout=1)
+                    except queue.Empty:
+                        continue
+                if registered.wait(timeout=1):
                     break
-                except queue.Empty:
-                    pass
-            if not url:
-                print("[self-host] HTTPS tunnel unavailable", flush=True)
+            if stop.is_set():
+                return 0
+            if not url or not registered.is_set() or tunnel.poll() is not None:
+                print("[self-host] HTTPS tunnel unavailable (no registered connection)", flush=True)
                 return 1
         if stop.is_set():
             return 0

@@ -1,5 +1,9 @@
 """Offline tests for local configuration and migration safety."""
+import io
 import os
+import queue
+import threading
+from types import SimpleNamespace
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,6 +39,20 @@ class SelfHostTests(unittest.TestCase):
         self.assertNotIn("RENDER_EXTERNAL_URL", env)
         self.assertEqual(env["BIND_HOST"], "127.0.0.1")
         self.assertEqual(env["REQUIRE_BACKUP_RESTORE"], "1")
+        self.assertEqual(env["CLOUDFLARED_EDGE_IP_VERSION"], "4")
+
+    @patch("builtins.print")
+    def test_url_does_not_imply_connection(self, _):
+        urls = queue.Queue()
+        registered = threading.Event()
+        process = SimpleNamespace(stdout=io.StringIO(
+            "https://example.trycloudflare.com\n"))
+        run_self_host.read_tunnel(process, urls, registered)
+        self.assertEqual(urls.get_nowait(), "https://example.trycloudflare.com")
+        self.assertFalse(registered.is_set())
+        process.stdout = io.StringIO("INF Registered tunnel connection connIndex=0\n")
+        run_self_host.read_tunnel(process, urls, registered)
+        self.assertTrue(registered.is_set())
 
     def test_missing_backup_token_rejected(self):
         os.environ.pop("NUMBER_ARCHIVE_GITHUB_TOKEN")
