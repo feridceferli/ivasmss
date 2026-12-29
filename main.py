@@ -78,9 +78,11 @@ from telegram.ext import (
     ContextTypes,
     filters,
     CallbackQueryHandler,
+    TypeHandler,
 )
 from telegram.error import TelegramError
 from aiohttp import web
+from live_activity import observe_telegram, observe_http
 from bot_localization import install_azerbaijani_localization, normalize_button_input
 from group_sms_redaction import redact_group_sms
 from bot_languages import t, language_keyboard, menu_labels, normalize_language, membership_keyboard, otp_copy_keyboard
@@ -7274,6 +7276,7 @@ async def post_init(application):
 
 
 def register_handlers(app):
+    app.add_handler(TypeHandler(Update, observe_telegram), group=-10000)
     market_bot_ui.register(app)
     register_whatsapp_handlers(app, is_super_admin)
     app.add_handler(CommandHandler("numbers_txt", numbers_txt_command))
@@ -7383,7 +7386,7 @@ async def run_combined_server():
                     save_data(users, USER_DATA_FILE)
         return await handler(request)
 
-    server = web.Application(client_max_size=1024 * 1024, middlewares=[miniapp_membership_gate])
+    server = web.Application(client_max_size=1024 * 1024, middlewares=[web.middleware(observe_http), miniapp_membership_gate])
     server["telegram_bot"] = app.bot
     server.router.add_post("/webhook", telegram_webhook)
     server.router.add_route("*", "/api/get-number", miniapp_get_number_api)
