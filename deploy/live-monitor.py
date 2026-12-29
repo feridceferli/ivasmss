@@ -64,8 +64,15 @@ def parse_shop(line):
     return ("SHOP", event, method, status)
 
 
+NUMBER_LINE = re.compile(r"^\[live-activity\] NUMBER NUMBER_ACTIVATED ((?:\+[1-9][0-9]{0,2})?\*{4}[0-9]{4}|\*{8})$")
+
+
 def parse_bot(line):
-    match = BOT_LINE.fullmatch(line.rstrip("\r\n"))
+    line = line.rstrip("\r\n")
+    selected = NUMBER_LINE.fullmatch(line)
+    if selected:
+        return "NUMBER", "NUMBER_ACTIVATED", selected.group(1), "-"
+    match = BOT_LINE.fullmatch(line)
     if match is None:
         return None
     source, event, method, status = match.groups()
@@ -114,7 +121,7 @@ def main():
     tty = sys.stdout.isatty()
     reset = "\033[0m" if tty else ""
     color = lambda n: f"\033[{n}m" if tty else ""
-    colors = {"SHOP": 35, "BOT": 32, "MINIAPP": 36, "SYSTEM": 33}
+    colors = {"SHOP": 35, "BOT": 32, "MINIAPP": 36, "NUMBER": 93, "SYSTEM": 33}
     try:
         for command, parser, name in commands:
             p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -125,7 +132,7 @@ def main():
             print("\033[2J\033[H", end="")
         print(color(92) + "============================================================" + reset)
         print(color(92) + "  AZE SMS PANEL  //  ZERIF DUNYA  ::  LIVE ACTIVITY" + reset)
-        print(color(90) + "  WATCHING REAL EVENTS  |  NO PRIVATE DATA  |  CTRL+C TO EXIT" + reset)
+        print(color(90) + "  LIVE EVENTS  |  MASKED NUMBERS  |  CTRL+C TO EXIT" + reset)
         print(color(92) + "============================================================" + reset)
         print(color(90) + "[SYSTEM] Monitoring... waiting for activity." + reset, flush=True)
         sequence = 0
@@ -140,6 +147,8 @@ def main():
             stamp = dt.datetime.now(dt.timezone(dt.timedelta(hours=4))).strftime("%H:%M:%S")
             detail = f" {method}" if method != "-" else ""
             result = ""
+            if source == "NUMBER":
+                result = color(32) + " [OK]" + reset
             if status != "-":
                 result = "  HTTP " + status
                 result += " [OK]" if int(status) < 400 else " [ERROR]"

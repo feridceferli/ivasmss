@@ -82,7 +82,7 @@ from telegram.ext import (
 )
 from telegram.error import TelegramError
 from aiohttp import web
-from live_activity import observe_telegram, observe_http
+from live_activity import observe_telegram, observe_http, observe_number_activation
 from bot_localization import install_azerbaijani_localization, normalize_button_input
 from group_sms_redaction import redact_group_sms
 from bot_languages import t, language_keyboard, menu_labels, normalize_language, membership_keyboard, otp_copy_keyboard
@@ -347,6 +347,7 @@ def assign_active_number(uid, number, range_display, charge_cents=0):
         active_numbers.pop(normalized, None)
         rental_ledger.abort(lease_id)
         raise
+    observe_number_activation(normalized, get_country_prefix_from_number(normalized))
     return lease_id
 
 

@@ -1,4 +1,5 @@
 """Small, privacy-preserving operational events for the local server console."""
+import re
 from time import monotonic
 
 # Only fixed names and method/status metadata may enter the journal.
@@ -41,6 +42,23 @@ def _emit(source, event, method="-", status="-", interval=0.15):
         print(f"[live-activity] {source} {event} {method} {status}", flush=True)
     except (OSError, ValueError):
         # Observability must not interrupt a bot response.
+        pass
+
+
+def observe_number_activation(number, country_prefix=""):
+    """Report each persisted rental, never the full number or owner identity."""
+    try:
+        if not isinstance(number, str) or not re.fullmatch(r"[0-9]{8,15}", number):
+            masked = "********"
+        else:
+            prefix = country_prefix if (isinstance(country_prefix, str)
+                and re.fullmatch(r"[1-9][0-9]{0,2}", country_prefix)
+                and number.startswith(country_prefix)
+                and len(number) > len(country_prefix) + 4) else ""
+            masked = ("+" + prefix if prefix else "") + "****" + number[-4:]
+        # No sampling: each successful activation gets its own event.
+        print(f"[live-activity] NUMBER NUMBER_ACTIVATED {masked}", flush=True)
+    except (OSError, ValueError, TypeError):
         pass
 
 
