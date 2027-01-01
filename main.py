@@ -82,7 +82,8 @@ from telegram.ext import (
 )
 from telegram.error import TelegramError
 from aiohttp import web
-from live_activity import observe_telegram, observe_http, observe_number_activation
+from live_activity import (observe_telegram, observe_http, observe_number_activation,
+                           track_background, report_background)
 from bot_localization import install_azerbaijani_localization, normalize_button_input
 from group_sms_redaction import redact_group_sms
 from bot_languages import t, language_keyboard, menu_labels, normalize_language, membership_keyboard, otp_copy_keyboard
@@ -7261,19 +7262,20 @@ async def post_init(application):
         rental_ledger.settle_due(lambda: load_data(USER_DATA_FILE),
                                  lambda rows: save_data(rows, USER_DATA_FILE))
     print(f"[startup] Restored {restored_count} unexpired active leases", flush=True)
-    application.bot_data["user_backup_task"] = asyncio.create_task(user_backup.run())
+    application.bot_data["user_backup_task"] = track_background("USER_BACKUP", user_backup.run())
     await asyncio.to_thread(number_archive.import_legacy, load_range_db())
-    application.bot_data["number_archive_task"] = asyncio.create_task(number_archive.run())
+    application.bot_data["number_archive_task"] = track_background("NUMBER_ARCHIVE", number_archive.run())
     for _ in range(20):
-        asyncio.create_task(worker())
-    asyncio.create_task(monitor_loop(application))
-    asyncio.create_task(country_availability_loop(application))
-    application.bot_data["hourly_user_promo_task"] = asyncio.create_task(
-        bot_hourly_promo_loop(application))
-    application.bot_data["low_balance_notice_task"] = asyncio.create_task(
-        low_balance_notice_loop(application))
-    application.bot_data["api_sales_promo_task"] = asyncio.create_task(
-        api_sales_promotion_loop(application))
+        track_background("WORKERS", worker())
+    track_background("SMS_MONITOR", monitor_loop(application))
+    track_background("COUNTRY_NEWS", country_availability_loop(application))
+    application.bot_data["hourly_user_promo_task"] = track_background(
+        "HOURLY_PROMO", bot_hourly_promo_loop(application))
+    application.bot_data["low_balance_notice_task"] = track_background(
+        "LOW_BALANCE", low_balance_notice_loop(application))
+    application.bot_data["api_sales_promo_task"] = track_background(
+        "API_PROMO", api_sales_promotion_loop(application))
+    application.bot_data["live_background_task"] = asyncio.create_task(report_background())
 
 
 def register_handlers(app):
@@ -7477,6 +7479,10 @@ async def run_combined_server():
                 print("[shutdown] Private settings and user backup flushed", flush=True)
             except Exception as exc:
                 print("[shutdown] Backup flush pending: " + type(exc).__name__, flush=True)
+        live_task = app.bot_data.get("live_background_task")
+        if live_task:
+            live_task.cancel()
+            await asyncio.gather(live_task, return_exceptions=True)
         profile_task = app.bot_data.get("user_backup_task")
         if profile_task:
             profile_task.cancel()

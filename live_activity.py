@@ -1,8 +1,11 @@
 """Small, privacy-preserving operational events for the local server console."""
+import asyncio
+import json
 import re
+import unicodedata
 from time import monotonic
 
-# Only fixed names and method/status metadata may enter the journal.
+# Fixed operational labels, masked numbers and explicitly requested /start names.
 COMMANDS = {
     "/start": "START", "/menu": "MENU", "/profile": "PROFILE",
     "/balance": "BALANCE", "/leaderboard": "LEADERBOARD",
@@ -22,6 +25,8 @@ API_ROUTES = {
     "/api/admin": "ADMIN_REQUEST",
     "/api/admin-roles": "ADMIN_REQUEST",
     "/api/admin-tools": "ADMIN_REQUEST",
+    "/api/az-access": "AZ_ACCESS_REQUEST",
+    "/api/bot-promos": "PROMO_REQUEST",
     "/api/web-auth/start": "LOGIN_REQUEST",
     "/api/web-auth/logout": "LOGOUT_REQUEST",
     "/api/get-number": "SERVICE_REQUEST",
@@ -62,6 +67,59 @@ def observe_number_activation(number, country_prefix=""):
         pass
 
 
+def _safe_name(value):
+    if not isinstance(value, str):
+        return ""
+    value = "".join(" " if unicodedata.category(c).startswith("C") else c
+                    for c in value[:240])
+    return " ".join(value.split())[:64]
+
+
+def _start_event(user):
+    # Display names and usernames are user-supplied. No IDs, referral
+    # arguments, message contents, or Telegram credentials are persisted here.
+    name = _safe_name(getattr(user, "full_name", "")) or "Unknown"
+    username = getattr(user, "username", "")
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,32}", username):
+        username = ""
+    try:
+        print("[live-activity] START_NAME " +
+              json.dumps({"name": name, "username": username},
+                         ensure_ascii=True, separators=(",", ":")), flush=True)
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+# Track only fixed, known background jobs. Pending means alive/awaiting work,
+# not a promise that the last network operation succeeded.
+BACKGROUND_LIMITS = {
+    "WORKERS": 20, "SMS_MONITOR": 1, "COUNTRY_NEWS": 1,
+    "USER_BACKUP": 1, "NUMBER_ARCHIVE": 1, "HOURLY_PROMO": 1,
+    "LOW_BALANCE": 1, "API_PROMO": 1,
+}
+_background = {name: [] for name in BACKGROUND_LIMITS}
+
+
+def track_background(label, coro):
+    task = asyncio.create_task(coro)
+    if label in _background:
+        _background[label].append(task)
+    return task
+
+
+async def report_background():
+    while True:
+        snapshot = {name: [sum(not task.done() for task in tasks), expected]
+                    for name, expected in BACKGROUND_LIMITS.items()
+                    for tasks in [_background[name]]}
+        try:
+            print("[live-activity] BG_STATE " +
+                  json.dumps(snapshot, separators=(",", ":")), flush=True)
+        except (OSError, ValueError, TypeError):
+            pass
+        await asyncio.sleep(15)
+
+
 async def observe_telegram(update, context):
     """Passive handler in its own group; does not reply or inspect callback values."""
     chat = getattr(update, "effective_chat", None)
@@ -79,7 +137,10 @@ async def observe_telegram(update, context):
     text = getattr(message, "text", "") or ""
     if text.startswith("/"):
         command = text.split(None, 1)[0].lower().split("@", 1)[0]
-        _emit("BOT", COMMANDS.get(command, "COMMAND"))
+        if command == "/start":
+            _start_event(getattr(update, "effective_user", None))
+        else:
+            _emit("BOT", COMMANDS.get(command, "COMMAND"))
     else:
         _emit("BOT", "MESSAGE_RECEIVED")
 
